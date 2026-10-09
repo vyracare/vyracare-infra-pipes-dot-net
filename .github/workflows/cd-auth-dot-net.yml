@@ -133,9 +133,19 @@ jobs:
             jwt_parameter_name="vyracare/shared/jwt-signing-dev"
           fi
 
+          tenancy_api_name="vyracare-api-tenancy${resource_suffix}"
+          tenancy_api_base_url=$(aws apigatewayv2 get-apis \
+            --query "Items[?Name=='${tenancy_api_name}'] | [0].ApiEndpoint" \
+            --output text)
+
+          if [ -z "$tenancy_api_base_url" ] || [ "$tenancy_api_base_url" = "None" ]; then
+            echo "API de tenancy nao encontrada: ${tenancy_api_name}" >&2
+            exit 1
+          fi
+
           echo "TF_VAR_env_suffix=${env_suffix}" >> $GITHUB_ENV
           echo "TF_VAR_lambda_function_name=vyracare-api-authentication${resource_suffix}" >> $GITHUB_ENV
-          echo "TF_VAR_lambda_environment_variables={\"Mongo__Database\":\"${mongo_database}\",\"MONGO_PARAMETER_NAME\":\"${mongo_parameter_name}\",\"JWT_PARAMETER_NAME\":\"${jwt_parameter_name}\"}" >> $GITHUB_ENV
+          echo "TF_VAR_lambda_environment_variables={\"Mongo__Database\":\"${mongo_database}\",\"MONGO_PARAMETER_NAME\":\"${mongo_parameter_name}\",\"JWT_PARAMETER_NAME\":\"${jwt_parameter_name}\",\"TENANCY_INTERNAL_API_KEY_PARAMETER_NAME\":\"vyracare/tenancy/internal-api-key-${env_suffix}\",\"TenancyApi__BaseUrl\":\"${tenancy_api_base_url}\"}" >> $GITHUB_ENV
 
       - name: Export publish dir to TF_VAR
         run: echo "TF_VAR_lambda_source_dir=${GITHUB_WORKSPACE}/${{ inputs['output-dir'] }}" >> $GITHUB_ENV
