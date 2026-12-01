@@ -290,6 +290,7 @@ jobs:
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_manage[0]' "GET /api/auth/employees/manage"
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_search[0]' "GET /api/auth/employees"
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_create[0]' "POST /api/auth/employees"
+              import_route_if_exists 'aws_apigatewayv2_route.auth_employees_detail[0]' "GET /api/auth/employees/{id}"
             fi
             import_route_if_exists aws_apigatewayv2_route.swagger_root "ANY /swagger"
             import_route_if_exists aws_apigatewayv2_route.swagger_proxy "ANY /swagger/{proxy+}"
