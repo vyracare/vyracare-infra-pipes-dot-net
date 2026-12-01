@@ -231,6 +231,20 @@ resource "aws_apigatewayv2_route" "auth_forgot_password" {
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
+resource "aws_apigatewayv2_route" "auth_organization" {
+  count     = var.env_suffix == "dev" ? 1 : 0
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "POST /api/auth/organization"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
+resource "aws_apigatewayv2_route" "auth_employees_manage" {
+  count     = var.env_suffix == "dev" ? 1 : 0
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "GET /api/auth/employees/manage"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
 resource "aws_apigatewayv2_route" "swagger_root" {
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "ANY /swagger"
