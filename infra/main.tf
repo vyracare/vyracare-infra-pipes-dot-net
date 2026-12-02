@@ -1,4 +1,4 @@
-terraform {
+﻿terraform {
   required_providers {
     aws = { source = "hashicorp/aws" }
   }
@@ -124,7 +124,7 @@ resource "aws_cloudwatch_log_group" "lambda_logs" {
 
   lifecycle {
     prevent_destroy = false   # permite destruir logs quando necessario
-    ignore_changes  = [retention_in_days] # evita recriação por mudança de retenção
+    ignore_changes  = [retention_in_days] # evita recriaÃ§Ã£o por mudanÃ§a de retenÃ§Ã£o
   }
 }
 
@@ -145,10 +145,10 @@ resource "aws_lambda_function" "auth_api" {
   }
 }
 
-# Alias fixo para apontar o API Gateway para a versão publicada e permitir provisioned concurrency
+# Alias fixo para apontar o API Gateway para a versÃ£o publicada e permitir provisioned concurrency
 resource "aws_lambda_alias" "auth_api_live" {
   name             = "live"
-  description      = "Alias para API Gateway usar a versão publicada"
+  description      = "Alias para API Gateway usar a versÃ£o publicada"
   function_name    = aws_lambda_function.auth_api.function_name
   function_version = aws_lambda_function.auth_api.version
 }
@@ -160,7 +160,7 @@ resource "aws_lambda_provisioned_concurrency_config" "auth_api" {
   qualifier                         = aws_lambda_alias.auth_api_live.name
   provisioned_concurrent_executions = var.lambda_provisioned_concurrency
 
-  # Garante ordem de aplicação: primeiro remove/atualiza alias, depois ativa provisioned concurrency
+  # Garante ordem de aplicaÃ§Ã£o: primeiro remove/atualiza alias, depois ativa provisioned concurrency
   depends_on = [aws_lambda_alias.auth_api_live]
 }
 
@@ -232,42 +232,42 @@ resource "aws_apigatewayv2_route" "auth_forgot_password" {
 }
 
 resource "aws_apigatewayv2_route" "auth_organization" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "POST /api/auth/organization"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
 resource "aws_apigatewayv2_route" "auth_employees_manage" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "GET /api/auth/employees/manage"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
 resource "aws_apigatewayv2_route" "auth_employees_search" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "GET /api/auth/employees"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
 resource "aws_apigatewayv2_route" "auth_employees_create" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "POST /api/auth/employees"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
 resource "aws_apigatewayv2_route" "auth_employees_detail" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "GET /api/auth/employees/{id}"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
 resource "aws_apigatewayv2_route" "auth_employees_update" {
-  count     = var.env_suffix == "dev" ? 1 : 0
+  count     = contains(["dev", "hml"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "PUT /api/auth/employees/{id}"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
