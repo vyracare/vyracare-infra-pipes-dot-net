@@ -282,6 +282,9 @@ jobs:
 
             import_route_if_exists aws_apigatewayv2_route.auth_login "POST /api/auth/login"
             import_route_if_exists aws_apigatewayv2_route.auth_register "POST /api/auth/register"
+            import_route_if_exists 'aws_apigatewayv2_route.auth_me["GET /api/auth/me"]' "GET /api/auth/me"
+            import_route_if_exists 'aws_apigatewayv2_route.auth_me["PUT /api/auth/me/photo"]' "PUT /api/auth/me/photo"
+            import_route_if_exists 'aws_apigatewayv2_route.auth_me["PUT /api/auth/me/password"]' "PUT /api/auth/me/password"
             import_route_if_exists aws_apigatewayv2_route.auth_first_access_check "POST /api/auth/first-access/check"
             import_route_if_exists aws_apigatewayv2_route.auth_first_access_set_password "POST /api/auth/first-access/set-password"
             import_route_if_exists aws_apigatewayv2_route.auth_forgot_password "POST /api/auth/forgot-password"
