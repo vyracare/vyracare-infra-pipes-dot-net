@@ -201,6 +201,15 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
 # ------------------------------
 # Rotas
 # ------------------------------
+# The application validates its own JWT; the Cognito authorizer above accepts a
+# different issuer and cannot validate the authentication service's tokens.
+resource "aws_apigatewayv2_route" "auth_me" {
+  for_each  = toset(["GET /api/auth/me", "PUT /api/auth/me/photo", "PUT /api/auth/me/password"])
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = each.value
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
 resource "aws_apigatewayv2_route" "auth_login" {
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "POST /api/auth/login"
