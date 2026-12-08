@@ -22,6 +22,11 @@ on:
         required: false
         default: "./publish"
         type: string
+      dotnet-sdk-version:
+        description: "Versao do SDK para o CI; nao define o runtime de implantacao"
+        required: false
+        default: "10.0.404"
+        type: string
     secrets:
       PAT_TOKEN:
         required: true
@@ -39,7 +44,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.404"
+          dotnet-version: ${{ inputs.dotnet-sdk-version }}
 
       - name: List .NET Projects
         run: ls -la *.csproj || echo "Nenhum .csproj encontrado"
@@ -69,7 +74,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.404"
+          dotnet-version: ${{ inputs.dotnet-sdk-version }}
 
       - name: List .NET Projects
         run: ls -la *.csproj || echo "Nenhum .csproj encontrado"
