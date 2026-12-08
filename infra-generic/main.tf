@@ -89,7 +89,7 @@ resource "aws_lambda_function" "backend_api" {
   function_name    = var.lambda_function_name
   role             = aws_iam_role.lambda_exec.arn
   handler          = var.lambda_handler
-  runtime          = "dotnet10"
+  runtime          = var.lambda_runtime_mode == "managed-dotnet10" ? "dotnet10" : "provided.al2023"
   memory_size      = var.lambda_memory_mb
   filename         = data.archive_file.lambda.output_path
   source_code_hash = data.archive_file.lambda.output_base64sha256
@@ -98,6 +98,20 @@ resource "aws_lambda_function" "backend_api" {
 
   environment {
     variables = var.lambda_environment_variables
+  }
+
+  lifecycle {
+    precondition {
+      condition = var.lambda_runtime_mode != "dotnet11-custom-al2023" || alltrue([
+        for relative in ["bootstrap", "lib/libicudata.so.67", "lib/libicui18n.so.67", "lib/libicuuc.so.67"] :
+        fileexists("${local.lambda_source_dir}/${relative}")
+      ])
+      error_message = "The .NET 11 custom runtime requires a bootstrap and all three app-local ICU 67 libraries."
+    }
+    precondition {
+      condition     = var.lambda_runtime_mode != "dotnet11-custom-al2023" || lookup(var.lambda_environment_variables, "DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU", "") == "67"
+      error_message = "The .NET 11 custom runtime requires DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67."
+    }
   }
 }
 
@@ -130,11 +144,11 @@ resource "aws_lambda_provisioned_concurrency_config" "backend_api" {
 
 resource "aws_lambda_permission" "apigw" {
   statement_id_prefix = "AllowAPIGatewayInvoke-"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.backend_api.function_name
-  qualifier     = aws_lambda_alias.backend_api_live.name
-  principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
+  action              = "lambda:InvokeFunction"
+  function_name       = aws_lambda_function.backend_api.function_name
+  qualifier           = aws_lambda_alias.backend_api_live.name
+  principal           = "apigateway.amazonaws.com"
+  source_arn          = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
 }
 
 resource "aws_apigatewayv2_integration" "lambda_integration" {
