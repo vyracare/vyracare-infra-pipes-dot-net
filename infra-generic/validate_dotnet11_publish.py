@@ -4,6 +4,7 @@
 This is a structural check, not a security scan or proof of execution.
 """
 import json
+import os
 import re
 import stat
 import sys
@@ -11,14 +12,34 @@ from pathlib import Path
 
 ICU = ('lib/libicudata.so.67', 'lib/libicui18n.so.67', 'lib/libicuuc.so.67')
 RUNTIME = ('libcoreclr.so', 'libhostfxr.so', 'libhostpolicy.so')
+MAX_BYTES = 250 * 1024 * 1024
+
+
+def _raise_walk_error(error):
+    raise error
 
 
 def validate(directory: Path, assembly: str) -> None:
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', assembly or '') or '..' in assembly:
         raise ValueError('Invalid assembly name')
+    if directory.is_symlink():
+        raise ValueError('Publish directory must not be a symlink')
     root = directory.resolve(strict=True)
     if not root.is_dir():
         raise ValueError('Publish path must be a directory')
+    total = 0
+    for folder, dirs, files in os.walk(root, followlinks=False, onerror=_raise_walk_error):
+        for name in dirs + files:
+            item = Path(folder) / name
+            mode = item.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                raise ValueError(f'Symlink in publish directory: {item.relative_to(root)}')
+            if not stat.S_ISREG(mode) and not stat.S_ISDIR(mode):
+                raise ValueError(f'Special file in publish directory: {item.relative_to(root)}')
+            if stat.S_ISREG(mode):
+                total += item.stat().st_size
+                if total > MAX_BYTES:
+                    raise ValueError('Publish directory exceeds the Lambda uncompressed size limit')
     required = ('bootstrap', f'{assembly}.dll', f'{assembly}.deps.json',
                 f'{assembly}.runtimeconfig.json', *ICU, *RUNTIME)
     for name in required:

@@ -2,6 +2,7 @@ import json
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import validate_dotnet11_publish as subject
@@ -43,6 +44,21 @@ class PublishValidationTests(unittest.TestCase):
         (self.root / 'App.runtimeconfig.json').write_text(json.dumps(CONFIG))
         (self.root / 'bootstrap').write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError, 'ELF'):
+            subject.validate(self.root, 'App')
+
+    def test_oversized_publish_directory_is_rejected(self):
+        with patch.object(subject, 'MAX_BYTES', 1):
+            with self.assertRaisesRegex(ValueError, 'size limit'):
+                subject.validate(self.root, 'App')
+
+    def test_symlink_anywhere_in_publish_directory_is_rejected(self):
+        try:
+            (self.root / 'unexpected-link').symlink_to(self.root / 'App.dll')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Creating a symlink requires Windows developer mode or permission')
+            raise
+        with self.assertRaisesRegex(ValueError, 'Symlink'):
             subject.validate(self.root, 'App')
 
     @unittest.skipIf(__import__('sys').platform == 'win32', 'Unix executable permissions are validated on Linux')
