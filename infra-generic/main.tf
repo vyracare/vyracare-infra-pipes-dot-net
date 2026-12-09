@@ -30,14 +30,14 @@ resource "aws_apigatewayv2_api" "http_api" {
   cors_configuration {
     allow_origins = var.cors_allow_origins
     allow_methods = ["OPTIONS", "GET", "POST", "PUT", "PATCH", "DELETE"]
-    allow_headers = [
+    allow_headers = distinct(concat([
       "authorization",
       "content-type",
       "x-amz-date",
       "x-api-key",
       "x-amz-security-token",
       "x-amz-user-agent"
-    ]
+    ], tolist(var.cors_extra_allow_headers)))
     max_age = 3600
   }
 }
@@ -130,11 +130,11 @@ resource "aws_lambda_provisioned_concurrency_config" "backend_api" {
 
 resource "aws_lambda_permission" "apigw" {
   statement_id_prefix = "AllowAPIGatewayInvoke-"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.backend_api.function_name
-  qualifier     = aws_lambda_alias.backend_api_live.name
-  principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
+  action              = "lambda:InvokeFunction"
+  function_name       = aws_lambda_function.backend_api.function_name
+  qualifier           = aws_lambda_alias.backend_api_live.name
+  principal           = "apigateway.amazonaws.com"
+  source_arn          = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
 }
 
 resource "aws_apigatewayv2_integration" "lambda_integration" {

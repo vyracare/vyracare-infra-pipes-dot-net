@@ -14,6 +14,16 @@ variable "cors_allow_origins" {
   default     = ["*"]
 }
 
+variable "cors_extra_allow_headers" {
+  description = "Additional CORS request headers for this API"
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for header in var.cors_extra_allow_headers : can(regex("^[A-Za-z0-9-]+$", header))])
+    error_message = "Additional CORS headers must contain only letters, digits and hyphens."
+  }
+}
 variable "api_gateway_name" {
   description = "Nome base do API Gateway"
   type        = string

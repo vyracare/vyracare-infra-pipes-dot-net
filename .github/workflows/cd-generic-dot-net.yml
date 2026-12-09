@@ -37,6 +37,11 @@ on:
         description: "Handler/assembly .NET da Lambda"
         required: true
         type: string
+      cors-extra-allow-headers:
+        description: "JSON array of extra CORS request headers for this API"
+        required: false
+        default: '[]'
+        type: string
       route-base-path:
         description: "Base path da API no API Gateway sem barra inicial (ex: api/catalog)"
         required: true
@@ -59,6 +64,7 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+      TF_VAR_cors_extra_allow_headers: ${{ inputs['cors-extra-allow-headers'] }}
 
     steps:
       - name: Resolve checkout ref
