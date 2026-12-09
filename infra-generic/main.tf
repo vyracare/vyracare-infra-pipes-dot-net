@@ -33,6 +33,7 @@ resource "aws_apigatewayv2_api" "http_api" {
     allow_headers = [
       "authorization",
       "content-type",
+      "idempotency-key",
       "x-amz-date",
       "x-api-key",
       "x-amz-security-token",
@@ -130,11 +131,11 @@ resource "aws_lambda_provisioned_concurrency_config" "backend_api" {
 
 resource "aws_lambda_permission" "apigw" {
   statement_id_prefix = "AllowAPIGatewayInvoke-"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.backend_api.function_name
-  qualifier     = aws_lambda_alias.backend_api_live.name
-  principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
+  action              = "lambda:InvokeFunction"
+  function_name       = aws_lambda_function.backend_api.function_name
+  qualifier           = aws_lambda_alias.backend_api_live.name
+  principal           = "apigateway.amazonaws.com"
+  source_arn          = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
 }
 
 resource "aws_apigatewayv2_integration" "lambda_integration" {
