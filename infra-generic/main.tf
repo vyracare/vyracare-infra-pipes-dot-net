@@ -30,15 +30,14 @@ resource "aws_apigatewayv2_api" "http_api" {
   cors_configuration {
     allow_origins = var.cors_allow_origins
     allow_methods = ["OPTIONS", "GET", "POST", "PUT", "PATCH", "DELETE"]
-    allow_headers = [
+    allow_headers = distinct(concat([
       "authorization",
       "content-type",
-      "idempotency-key",
       "x-amz-date",
       "x-api-key",
       "x-amz-security-token",
       "x-amz-user-agent"
-    ]
+    ], tolist(var.cors_extra_allow_headers)))
     max_age = 3600
   }
 }
