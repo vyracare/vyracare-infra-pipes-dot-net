@@ -1,0 +1,64 @@
+name: CI - Synthetic .NET 11 package (no deployment)
+
+on:
+  workflow_call:
+    inputs:
+      project-path:
+        description: Project path in the calling repository
+        required: true
+        type: string
+      assembly-name:
+        description: Application assembly and executable name
+        required: true
+        type: string
+      infrastructure-revision:
+        description: Exact SHA of the experimental infrastructure revision
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout caller at triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check project path and infrastructure revision
+        env:
+          PROJECT_PATH: ${{ inputs.project-path }}
+          INFRA_REVISION: ${{ inputs.infrastructure-revision }}
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_PATH" =~ ^[A-Za-z0-9._/-]+\.csproj$ && "$PROJECT_PATH" != /* && "$PROJECT_PATH" != *..* ]]
+          [[ "$INFRA_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          test -f "$PROJECT_PATH"
+      - name: Checkout experimental infrastructure
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vyracare/vyracare-infra-pipes-dot-net
+          ref: ${{ inputs.infrastructure-revision }}
+          path: experimental-infra
+          persist-credentials: false
+      - name: Set up .NET 11
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.100
+      - name: Build and validate synthetic package directory
+        env:
+          PROJECT_PATH: ${{ inputs.project-path }}
+          ASSEMBLY_NAME: ${{ inputs.assembly-name }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/publish" "$work/icu"
+          dotnet publish "$PROJECT_PATH" -c Release -r linux-x64 --self-contained true -o "$work/publish"
+          docker build -f experimental-infra/infra-generic/Dockerfile.synthetic-icu -t vyracare-dotnet11-synthetic-icu experimental-infra/infra-generic
+          docker run --rm --network none --entrypoint /bin/sh -v "$work/icu:/out" vyracare-dotnet11-synthetic-icu -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
+          python3 experimental-infra/infra-generic/stage_dotnet11_synthetic.py "$work/publish" "$work/icu" "$work/stage" "$ASSEMBLY_NAME"
+          echo 'Synthetic package directory validated; no artifact was published.'
