@@ -8,4 +8,6 @@ As verificações de Terraform conferem apenas presença de arquivos e configura
 
 O verificador experimental `validate_dotnet11_publish.py DIRETORIO ASSEMBLY` acrescenta uma checagem estrutural da pasta, recusando links e arquivos especiais e limitando o tamanho total, além de conferir nomes, cabeçalhos ELF x86-64, runtimeconfig e permissão de execução no Linux. Ele não valida todo o conteúdo, autenticidade, vulnerabilidades ou a execução e ainda não está integrado ao CD.
 
+O montador experimental `stage_dotnet11_synthetic.py PUBLISH ICU_DIR NOVA_PASTA ASSEMBLY` prepara uma pasta apenas para testes sintéticos e a submete ao verificador. Ele substitui os arquivos appsettings por uma configuração sintética, mas não garante ausência de segredos em outros arquivos. Não é um empacotador de produção e não está integrado ao CD.
+
 `terraform test` usa provedores simulados e arquivos sintéticos, que não são executáveis ou bibliotecas reais. Nenhum recurso AWS é criado pelos testes.
