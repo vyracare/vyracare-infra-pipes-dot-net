@@ -56,3 +56,25 @@ run "custom_runtime_with_required_inputs" {
     error_message = "Custom .NET 11 runtime must use provided.al2023."
   }
 }
+
+run "custom_runtime_rejects_unsafe_handler" {
+  command = plan
+  variables {
+    lambda_runtime_mode          = "dotnet11-custom-al2023"
+    lambda_source_dir            = "tests/fixtures/full"
+    lambda_handler               = "../Synthetic"
+    lambda_environment_variables = { DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU = "67" }
+  }
+  expect_failures = [aws_lambda_function.backend_api]
+}
+
+run "custom_runtime_rejects_missing_application_files" {
+  command = plan
+  variables {
+    lambda_runtime_mode          = "dotnet11-custom-al2023"
+    lambda_source_dir            = "tests/fixtures/full"
+    lambda_handler               = "Other"
+    lambda_environment_variables = { DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU = "67" }
+  }
+  expect_failures = [aws_lambda_function.backend_api]
+}

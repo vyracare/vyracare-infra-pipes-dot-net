@@ -112,6 +112,17 @@ resource "aws_lambda_function" "backend_api" {
       condition     = var.lambda_runtime_mode != "dotnet11-custom-al2023" || lookup(var.lambda_environment_variables, "DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU", "") == "67"
       error_message = "The .NET 11 custom runtime requires DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67."
     }
+    precondition {
+      condition     = var.lambda_runtime_mode != "dotnet11-custom-al2023" || (can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]*$", var.lambda_handler)) && !strcontains(var.lambda_handler, ".."))
+      error_message = "The custom runtime handler must be a safe assembly name."
+    }
+    precondition {
+      condition = var.lambda_runtime_mode != "dotnet11-custom-al2023" || alltrue([
+        for relative in ["${var.lambda_handler}.dll", "${var.lambda_handler}.deps.json", "${var.lambda_handler}.runtimeconfig.json", "libcoreclr.so", "libhostfxr.so", "libhostpolicy.so"] :
+        fileexists("${local.lambda_source_dir}/${relative}")
+      ])
+      error_message = "The custom runtime requires the application assembly, dependency and runtime configuration files, and .NET runtime libraries."
+    }
   }
 }
 
