@@ -27,6 +27,11 @@ on:
         required: false
         default: "10.0.404"
         type: string
+      self-contained:
+        description: "Publicar runtime no artefato de CI; nao habilita deploy nem runtime proprio"
+        required: false
+        default: false
+        type: boolean
     secrets:
       PAT_TOKEN:
         required: true
@@ -86,7 +91,13 @@ jobs:
         run: dotnet build ${{ inputs.project-path }} -c Release --no-restore
 
       - name: Publish
-        run: dotnet publish ${{ inputs.project-path }} -c Release -r linux-x64 --self-contained false -o ${{ inputs.output-dir }}
+        run: dotnet publish ${{ inputs.project-path }} -c Release -r linux-x64 --self-contained ${{ inputs.self-contained }} -o ${{ inputs.output-dir }}
+
+      - name: Verify self-contained runtime library
+        if: ${{ inputs.self-contained }}
+        env:
+          OUTPUT_DIR: ${{ inputs.output-dir }}
+        run: test -f "$OUTPUT_DIR/libcoreclr.so"
 
       - name: Zip Lambda
         run: |
