@@ -1,4 +1,5 @@
 import json
+import os
 import stat
 import tempfile
 import unittest
@@ -59,6 +60,12 @@ class PublishValidationTests(unittest.TestCase):
                 self.skipTest('Creating a symlink requires Windows developer mode or permission')
             raise
         with self.assertRaisesRegex(ValueError, 'Symlink'):
+            subject.validate(self.root, 'App')
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'Named pipes are validated on supported Unix systems')
+    def test_special_file_is_rejected(self):
+        os.mkfifo(self.root / 'unexpected-pipe')
+        with self.assertRaisesRegex(ValueError, 'Special file'):
             subject.validate(self.root, 'App')
 
     @unittest.skipIf(__import__('sys').platform == 'win32', 'Unix executable permissions are validated on Linux')
