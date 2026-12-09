@@ -27,3 +27,4 @@ jobs:
       - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate -no-color
       - run: terraform test -no-color
+      - run: python3 -B -m unittest test_validate_dotnet11_publish.py

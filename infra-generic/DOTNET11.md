@@ -6,4 +6,6 @@ O modo customizado também exige um nome de assembly seguro no handler, os arqui
 
 As verificações de Terraform conferem apenas presença de arquivos e configuração. Não comprovam o conteúdo, a arquitetura, a permissão executável, a proveniência ou a segurança do pacote. O CI/CD atual ainda não gera nem valida um pacote de entrega .NET 11, nem seleciona este modo. Não aplicar a mudança de runtime nos ambientes até adaptar e validar empacotamento, atualização de segurança, observabilidade, rollback e testes integrados.
 
+O verificador experimental `validate_dotnet11_publish.py DIRETORIO ASSEMBLY` acrescenta uma checagem estrutural da pasta, incluindo nomes, links nos caminhos obrigatórios, cabeçalhos ELF x86-64, runtimeconfig e permissão de execução no Linux. Ele não valida todos os arquivos, autenticidade, vulnerabilidades ou a execução e ainda não está integrado ao CD.
+
 `terraform test` usa provedores simulados e arquivos sintéticos, que não são executáveis ou bibliotecas reais. Nenhum recurso AWS é criado pelos testes.

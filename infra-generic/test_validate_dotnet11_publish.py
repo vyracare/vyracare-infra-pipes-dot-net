@@ -1,0 +1,56 @@
+import json
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+
+import validate_dotnet11_publish as subject
+
+ELF = b'\x7fELF\x02\x01' + b'\x00' * 12 + b'\x3e\x00' + b'\x00' * 8
+CONFIG = {'runtimeOptions': {'tfm': 'net11.0', 'includedFrameworks': [
+    {'name': 'Microsoft.NETCore.App', 'version': '11.0.0'},
+    {'name': 'Microsoft.AspNetCore.App', 'version': '11.0.0'}]}}
+
+
+class PublishValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for name in ('bootstrap', *subject.ICU, *subject.RUNTIME):
+            item = self.root / name
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.write_bytes(ELF)
+        (self.root / 'bootstrap').chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+        (self.root / 'App.dll').write_bytes(b'fixture')
+        (self.root / 'App.deps.json').write_text('{}')
+        (self.root / 'App.runtimeconfig.json').write_text(json.dumps(CONFIG))
+
+    def test_valid_fixture(self):
+        subject.validate(self.root, 'App')
+
+    def test_missing_application_file_and_invalid_assembly_are_rejected(self):
+        (self.root / 'App.dll').unlink()
+        with self.assertRaisesRegex(ValueError, 'Missing required file'):
+            subject.validate(self.root, 'App')
+        with self.assertRaisesRegex(ValueError, 'Invalid assembly'):
+            subject.validate(self.root, '../App')
+
+    def test_wrong_runtime_and_wrong_architecture_are_rejected(self):
+        (self.root / 'App.runtimeconfig.json').write_text('{"runtimeOptions":{"tfm":"net10.0"}}')
+        with self.assertRaisesRegex(ValueError, 'self-contained'):
+            subject.validate(self.root, 'App')
+        (self.root / 'App.runtimeconfig.json').write_text(json.dumps(CONFIG))
+        (self.root / 'bootstrap').write_bytes(b'bad')
+        with self.assertRaisesRegex(ValueError, 'ELF'):
+            subject.validate(self.root, 'App')
+
+    @unittest.skipIf(__import__('sys').platform == 'win32', 'Unix executable permissions are validated on Linux')
+    def test_non_executable_bootstrap_is_rejected(self):
+        (self.root / 'bootstrap').chmod(stat.S_IRUSR | stat.S_IWUSR)
+        with self.assertRaisesRegex(ValueError, 'executable'):
+            subject.validate(self.root, 'App')
+
+
+if __name__ == '__main__':
+    unittest.main()
