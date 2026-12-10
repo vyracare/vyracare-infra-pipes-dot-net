@@ -7,8 +7,8 @@ import stage_dotnet11_synthetic as subject
 
 ELF = b'\x7fELF\x02\x01' + b'\x00' * 12 + b'\x3e\x00' + b'\x00' * 8
 CONFIG = {'runtimeOptions': {'tfm': 'net11.0', 'includedFrameworks': [
-    {'name': 'Microsoft.NETCore.App', 'version': '11.0.0'},
-    {'name': 'Microsoft.AspNetCore.App', 'version': '11.0.0'}]}}
+    {'name': 'Microsoft.NETCore.App', 'version': '11.0.1'},
+    {'name': 'Microsoft.AspNetCore.App', 'version': '11.0.1'}]}}
 
 
 class SyntheticStageTests(unittest.TestCase):
