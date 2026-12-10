@@ -39,6 +39,17 @@ variable "lambda_handler" {
   type        = string
 }
 
+variable "lambda_runtime_mode" {
+  description = "Runtime gerenciado atual ou runtime proprio .NET 11 com ICU local"
+  type        = string
+  default     = "managed-dotnet10"
+
+  validation {
+    condition     = contains(["managed-dotnet10", "dotnet11-custom-al2023"], var.lambda_runtime_mode)
+    error_message = "lambda_runtime_mode must be managed-dotnet10 or dotnet11-custom-al2023."
+  }
+}
+
 variable "route_base_path" {
   description = "Base path exposta no API Gateway sem barra inicial"
   type        = string

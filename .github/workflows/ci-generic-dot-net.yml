@@ -27,6 +27,11 @@ on:
         required: false
         default: "10.0.404"
         type: string
+      self-contained:
+        description: "Publicar runtime no artefato de CI; nao habilita deploy nem runtime proprio"
+        required: false
+        default: false
+        type: boolean
     secrets:
       PAT_TOKEN:
         required: true
@@ -36,13 +41,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Backend
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.branch-name }}
           token: ${{ secrets.PAT_TOKEN }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ inputs.dotnet-sdk-version }}
 
@@ -66,13 +71,13 @@ jobs:
     needs: test-dotnet
     steps:
       - name: Checkout Backend
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.branch-name }}
           token: ${{ secrets.PAT_TOKEN }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ inputs.dotnet-sdk-version }}
 
@@ -86,7 +91,13 @@ jobs:
         run: dotnet build ${{ inputs.project-path }} -c Release --no-restore
 
       - name: Publish
-        run: dotnet publish ${{ inputs.project-path }} -c Release -r linux-x64 --self-contained false -o ${{ inputs.output-dir }}
+        run: dotnet publish ${{ inputs.project-path }} -c Release -r linux-x64 --self-contained ${{ inputs.self-contained }} -o ${{ inputs.output-dir }}
+
+      - name: Verify self-contained runtime library
+        if: ${{ inputs.self-contained }}
+        env:
+          OUTPUT_DIR: ${{ inputs.output-dir }}
+        run: test -f "$OUTPUT_DIR/libcoreclr.so"
 
       - name: Zip Lambda
         run: |
