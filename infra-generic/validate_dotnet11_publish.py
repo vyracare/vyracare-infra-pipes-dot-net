@@ -70,6 +70,8 @@ def validate(directory: Path, assembly: str) -> None:
         versions = [entry.get('version') for entry in frameworks if isinstance(entry, dict) and entry.get('name') == name]
         if len(versions) != 1 or not isinstance(versions[0], str) or not re.fullmatch(r'11\.\d+\.\d+', versions[0]):
             raise ValueError('Missing or invalid self-contained .NET 11 frameworks')
+        if tuple(map(int, versions[0].split('.'))) < (11, 0, 1):
+            raise ValueError('Self-contained .NET runtime is below security baseline 11.0.1')
 
 
 if __name__ == '__main__':

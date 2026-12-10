@@ -47,7 +47,7 @@ jobs:
       - name: Set up .NET 11
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 11.0.100
+          dotnet-version: 11.0.101
       - name: Build and validate synthetic package directory
         env:
           PROJECT_PATH: ${{ inputs.project-path }}
