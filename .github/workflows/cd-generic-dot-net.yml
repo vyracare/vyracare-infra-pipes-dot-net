@@ -137,6 +137,20 @@ jobs:
           mkdir -p "${{ inputs['output-dir'] }}"
           dotnet publish "backend/${{ inputs['project-path'] }}" -c Release -r linux-x64 --self-contained false -o "${{ inputs['output-dir'] }}"
 
+      - name: Checkout runtime compatibility guard
+        uses: actions/checkout@v4
+        with:
+          repository: vyracare/vyracare-infra-pipes-dot-net
+          ref: main
+          token: ${{ secrets.PAT_TOKEN }}
+          path: runtime-guard
+          persist-credentials: false
+
+      - name: Verify managed Lambda runtime compatibility
+        env:
+          PUBLISH_OUTPUT: ${{ inputs['output-dir'] }}
+        run: python3 runtime-guard/infra-generic/validate_managed_dotnet10.py "$PUBLISH_OUTPUT"
+
       - name: Resolve deployment context
         shell: bash
         run: |

@@ -1,0 +1,20 @@
+﻿name: Managed .NET 10 runtime guard
+on:
+  push:
+    branches: [fix/guard-managed-dotnet10]
+  pull_request:
+    paths:
+      - 'infra-generic/validate_managed_dotnet10.py'
+      - 'infra-generic/test_validate_managed_dotnet10.py'
+      - '.github/workflows/cd-auth-dot-net.yml'
+      - '.github/workflows/cd-generic-dot-net.yml'
+      - '.github/workflows/managed-dotnet10-guard.yml'
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify incompatible packages fail closed
+        run: python3 -B -m unittest discover -s infra-generic -p 'test_validate_managed_dotnet10.py'
