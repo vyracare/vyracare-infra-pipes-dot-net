@@ -42,6 +42,11 @@ on:
         required: false
         default: '[]'
         type: string
+      cors-allow-origins:
+        description: "JSON array of allowed API Gateway CORS origins"
+        required: false
+        default: '["*"]'
+        type: string
       route-base-path:
         description: "Base path da API no API Gateway sem barra inicial (ex: api/catalog)"
         required: true
@@ -65,6 +70,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
       TF_VAR_cors_extra_allow_headers: ${{ inputs['cors-extra-allow-headers'] }}
+      TF_VAR_cors_allow_origins: ${{ inputs['cors-allow-origins'] }}
 
     steps:
       - name: Resolve checkout ref

@@ -20,6 +20,31 @@ run "default_keeps_existing_headers_only" {
   }
 }
 
+run "explicit_origins_are_applied_to_gateway" {
+  command = plan
+  variables {
+    cors_allow_origins       = ["https://shell.example.invalid", "https://localhost"]
+    cors_extra_allow_headers = ["idempotency-key", "x-invoice-client-version"]
+  }
+  assert {
+    condition = (
+      toset(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_origins) ==
+      toset(["https://shell.example.invalid", "https://localhost"])
+      && contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, "idempotency-key")
+      && contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, "x-invoice-client-version")
+    )
+    error_message = "The gateway must use only the configured origins and retain required request headers."
+  }
+}
+
+run "default_preserves_wildcard" {
+  command = plan
+  assert {
+    condition     = toset(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_origins) == toset(["*"])
+    error_message = "Existing callers must retain the default CORS origin until explicitly configured."
+  }
+}
+
 run "explicitly_allows_idempotency" {
   command = plan
   variables {
