@@ -103,6 +103,7 @@ jobs:
               appointments) SMOKE_JWT_KEY=synthetic-appointments-pilot-never-use-for-real; port=51902; script=experiments/dotnet11-appointments/tenant-smoke.cjs ;;
               client) SMOKE_JWT_KEY=synthetic-client-pilot-key-never-use-for-real; port=51901; script=experiments/dotnet11-client/tenant-smoke.cjs ;;
               finance) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experimental-infra/infra-generic/lambda_finance_tenant_smoke.cjs ;;
+              finance-concurrent) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experiments/dotnet11-finance/tenant-smoke.cjs ;;
               *) echo 'Unsupported synthetic tenant smoke' >&2; exit 1 ;;
             esac
             export SMOKE_JWT_KEY
@@ -133,7 +134,12 @@ jobs:
               test -f "$script"
               python3 experimental-infra/infra-generic/lambda_http_test_proxy.py "$port" &
               proxy=$!
-              node "$script"
+              if ! node "$script"; then
+                echo 'Synthetic emulator smoke failed; collecting local Lambda and MongoDB logs.' >&2
+                docker logs "$lambda" || true
+                docker logs "$mongo" || true
+                exit 1
+              fi
             fi
           fi
           echo 'Synthetic package directory validated; no artifact was published.'
