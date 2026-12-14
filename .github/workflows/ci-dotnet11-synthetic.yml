@@ -15,6 +15,21 @@ on:
         description: Exact SHA of the experimental infrastructure revision
         required: true
         type: string
+      emulator-smoke:
+        description: Execute the staged bootstrap in a local Lambda emulator
+        required: false
+        default: false
+        type: boolean
+      protected-path:
+        description: Protected route to test without credentials and without tenant permissions
+        required: false
+        default: ''
+        type: string
+      protected-method:
+        description: HTTP method of protected route
+        required: false
+        default: GET
+        type: string
 
 permissions:
   contents: read
@@ -52,13 +67,51 @@ jobs:
         env:
           PROJECT_PATH: ${{ inputs.project-path }}
           ASSEMBLY_NAME: ${{ inputs.assembly-name }}
+          EMULATOR_SMOKE: ${{ inputs.emulator-smoke }}
+          PROTECTED_PATH: ${{ inputs.protected-path }}
+          PROTECTED_METHOD: ${{ inputs.protected-method }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
-          trap 'rm -rf "$work"' EXIT
+          mongo=''
+          lambda=''
+          network=''
+          cleanup() {
+            for id in "$lambda" "$mongo"; do
+              if [ -n "$id" ]; then docker rm -f "$id" >/dev/null 2>&1 || true; fi
+            done
+            if [ -n "$network" ]; then docker network rm "$network" >/dev/null 2>&1 || true; fi
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
           mkdir -p "$work/publish" "$work/icu"
           dotnet publish "$PROJECT_PATH" -c Release -r linux-x64 --self-contained true -o "$work/publish"
           docker build -f experimental-infra/infra-generic/Dockerfile.synthetic-icu -t vyracare-dotnet11-synthetic-icu experimental-infra/infra-generic
           docker run --rm --network none --entrypoint /bin/sh -v "$work/icu:/out" vyracare-dotnet11-synthetic-icu -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
           python3 experimental-infra/infra-generic/stage_dotnet11_synthetic.py "$work/publish" "$work/icu" "$work/stage" "$ASSEMBLY_NAME"
+          if [ "$EMULATOR_SMOKE" = true ]; then
+            network="dotnet11-rie-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            docker network create "$network" >/dev/null
+            mongo="$(docker run -d --network "$network" --network-alias mongo mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 --quiet)"
+            lambda="$(docker run -d --network "$network" -p 127.0.0.1:5096:8080 \
+              -v "$work/stage:/var/task:ro" \
+              -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' \
+              -e 'Jwt__Key=synthetic-signing-key-do-not-use-for-real' \
+              -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' \
+              -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
+              -e 'Mongo__Database=synthetic' vyracare-dotnet11-synthetic-icu unused)"
+            ready=false
+            for attempt in $(seq 1 30); do
+              if curl --max-time 10 -fsS -X POST http://127.0.0.1:5096/2015-03-31/functions/function/invocations \
+                -H 'content-type: application/json' \
+                -d '{"version":"2.0","routeKey":"GET /swagger/v1/swagger.json","rawPath":"/swagger/v1/swagger.json","rawQueryString":"","headers":{"host":"localhost"},"requestContext":{"http":{"method":"GET","path":"/swagger/v1/swagger.json","protocol":"HTTP/1.1","sourceIp":"127.0.0.1"}},"isBase64Encoded":false}' \
+                | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r.get("statusCode") == 200; body=json.loads(r["body"]); assert body.get("openapi") and body.get("paths")'; then ready=true; break; fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then docker logs "$lambda"; exit 1; fi
+            echo 'Staged Lambda bootstrap returned the application OpenAPI document in the local emulator.'
+            if [ -n "$PROTECTED_PATH" ]; then
+              python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
+            fi
+          fi
           echo 'Synthetic package directory validated; no artifact was published.'
