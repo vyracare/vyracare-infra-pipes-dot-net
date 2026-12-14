@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/dotnet11-lambda-runtime-guard]
   pull_request:
-    branches: [main]
+    branches: [main, feature/dotnet11-lambda-runtime-guard]
     paths:
       - 'infra-generic/**'
       - '.github/workflows/terraform-runtime-validation.yml'

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import stage_dotnet11_synthetic as subject
 
-ELF = b'\x7fELF\x02\x01' + b'\x00' * 12 + b'\x3e\x00' + b'\x00' * 8
+ELF = (b'\x7fELF\x02\x01\x01' + b'\x00' * 9 + b'\x03\x00\x3e\x00'
+       + b'\x01\x00\x00\x00' + b'\x00' * 28 + b'\x40\x00' + b'\x00' * 10)
 CONFIG = {'runtimeOptions': {'tfm': 'net11.0', 'includedFrameworks': [
     {'name': 'Microsoft.NETCore.App', 'version': '11.0.1'},
     {'name': 'Microsoft.AspNetCore.App', 'version': '11.0.1'}]}}
