@@ -1,7 +1,7 @@
 name: Validate idempotency CORS (no deployment)
 on:
   push:
-    branches: [experiment/finance-idempotency-cors]
+    branches: [experiment/finance-idempotency-cors, experiment/api-gateway-cors-origin]
   workflow_dispatch:
 permissions:
   contents: read
