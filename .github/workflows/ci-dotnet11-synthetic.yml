@@ -20,6 +20,16 @@ on:
         required: false
         default: false
         type: boolean
+      protected-path:
+        description: Protected route to test without credentials and without tenant permissions
+        required: false
+        default: ''
+        type: string
+      protected-method:
+        description: HTTP method of protected route
+        required: false
+        default: GET
+        type: string
 
 permissions:
   contents: read
@@ -58,6 +68,8 @@ jobs:
           PROJECT_PATH: ${{ inputs.project-path }}
           ASSEMBLY_NAME: ${{ inputs.assembly-name }}
           EMULATOR_SMOKE: ${{ inputs.emulator-smoke }}
+          PROTECTED_PATH: ${{ inputs.protected-path }}
+          PROTECTED_METHOD: ${{ inputs.protected-method }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
@@ -98,5 +110,8 @@ jobs:
             done
             if [ "$ready" != true ]; then docker logs "$lambda"; exit 1; fi
             echo 'Staged Lambda bootstrap returned the application OpenAPI document in the local emulator.'
+            if [ -n "$PROTECTED_PATH" ]; then
+              python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
+            fi
           fi
           echo 'Synthetic package directory validated; no artifact was published.'
