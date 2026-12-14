@@ -80,12 +80,12 @@ jobs:
           set -euo pipefail
           work="$(mktemp -d)"
           mongo=''
-          lambda=''
+          lambda_ids=()
           network=''
           proxy=''
           cleanup() {
             if [ -n "$proxy" ]; then kill "$proxy" 2>/dev/null || true; fi
-            for id in "$lambda" "$mongo"; do
+            for id in "${lambda_ids[@]}" "$mongo"; do
               if [ -n "$id" ]; then docker rm -f "$id" >/dev/null 2>&1 || true; fi
             done
             if [ -n "$network" ]; then docker network rm "$network" >/dev/null 2>&1 || true; fi
@@ -103,28 +103,54 @@ jobs:
               appointments) SMOKE_JWT_KEY=synthetic-appointments-pilot-never-use-for-real; port=51902; script=experiments/dotnet11-appointments/tenant-smoke.cjs ;;
               client) SMOKE_JWT_KEY=synthetic-client-pilot-key-never-use-for-real; port=51901; script=experiments/dotnet11-client/tenant-smoke.cjs ;;
               finance) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experimental-infra/infra-generic/lambda_finance_tenant_smoke.cjs ;;
+              finance-concurrent) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experiments/dotnet11-finance/tenant-smoke.cjs ;;
+              tenancy) SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real; port=51906; script=experiments/dotnet11-tenancy/tenant-flow-smoke.cjs ;;
               *) echo 'Unsupported synthetic tenant smoke' >&2; exit 1 ;;
             esac
             export SMOKE_JWT_KEY
             network="dotnet11-rie-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             docker network create "$network" >/dev/null
-            mongo="$(docker run -d --network "$network" --network-alias mongo mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 --quiet)"
-            lambda="$(docker run -d --network "$network" -p 127.0.0.1:5096:8080 \
+            mongo_args=(--quiet)
+            if [ "$TENANT_SMOKE" = tenancy ]; then mongo_args=(mongod --replSet rs0 --bind_ip_all --quiet); fi
+            mongo="$(docker run -d --network "$network" --network-alias mongo mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 "${mongo_args[@]}")"
+            if [ "$TENANT_SMOKE" = tenancy ]; then
+              mongo_ready=false
+              for attempt in $(seq 1 40); do
+                if docker exec "$mongo" mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' 2>/dev/null | grep -q 1; then mongo_ready=true; break; fi
+                sleep 1
+              done
+              if [ "$mongo_ready" != true ]; then docker logs "$mongo"; exit 1; fi
+              docker exec "$mongo" mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]})'
+              mongo_primary=false
+              for attempt in $(seq 1 40); do
+                if docker exec "$mongo" mongosh --quiet --eval 'db.hello().isWritablePrimary' 2>/dev/null | grep -q true; then mongo_primary=true; break; fi
+                sleep 1
+              done
+              if [ "$mongo_primary" != true ]; then docker logs "$mongo"; exit 1; fi
+            fi
+            LAMBDA_EMULATOR_COUNT=1
+            if [ "$TENANT_SMOKE" = finance-concurrent ]; then LAMBDA_EMULATOR_COUNT=4; fi
+            export LAMBDA_EMULATOR_COUNT
+            for instance in $(seq 0 $((LAMBDA_EMULATOR_COUNT - 1))); do
+              lambda="$(docker run -d --network "$network" -p "127.0.0.1:$((5096 + instance)):8080" \
               -v "$work/stage:/var/task:ro" \
               -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' \
               -e "Jwt__Key=$SMOKE_JWT_KEY" \
               -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' \
               -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
-              -e 'Mongo__Database=synthetic' vyracare-dotnet11-synthetic-icu unused)"
-            ready=false
-            for attempt in $(seq 1 30); do
-              if curl --max-time 10 -fsS -X POST http://127.0.0.1:5096/2015-03-31/functions/function/invocations \
+              -e 'Mongo__Database=synthetic' -e 'Tenancy__InternalApiKey=synthetic-internal-key' \
+                vyracare-dotnet11-synthetic-icu unused)"
+              lambda_ids+=("$lambda")
+              ready=false
+              for attempt in $(seq 1 30); do
+                if curl --max-time 10 -fsS -X POST "http://127.0.0.1:$((5096 + instance))/2015-03-31/functions/function/invocations" \
                 -H 'content-type: application/json' \
                 -d '{"version":"2.0","routeKey":"GET /swagger/v1/swagger.json","rawPath":"/swagger/v1/swagger.json","rawQueryString":"","headers":{"host":"localhost"},"requestContext":{"http":{"method":"GET","path":"/swagger/v1/swagger.json","protocol":"HTTP/1.1","sourceIp":"127.0.0.1"}},"isBase64Encoded":false}' \
                 | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r.get("statusCode") == 200; body=json.loads(r["body"]); assert body.get("openapi") and body.get("paths")'; then ready=true; break; fi
-              sleep 2
+                sleep 2
+              done
+              if [ "$ready" != true ]; then docker logs "$lambda"; exit 1; fi
             done
-            if [ "$ready" != true ]; then docker logs "$lambda"; exit 1; fi
             echo 'Staged Lambda bootstrap returned the application OpenAPI document in the local emulator.'
             if [ -n "$PROTECTED_PATH" ]; then
               python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
@@ -133,7 +159,15 @@ jobs:
               test -f "$script"
               python3 experimental-infra/infra-generic/lambda_http_test_proxy.py "$port" &
               proxy=$!
-              node "$script"
+              if ! node "$script"; then
+                echo 'Synthetic emulator smoke failed; collecting local Lambda and MongoDB logs.' >&2
+                for id in "${lambda_ids[@]}"; do docker logs "$id" || true; done
+                docker logs "$mongo" || true
+                exit 1
+              fi
+              if [ "$TENANT_SMOKE" = finance-concurrent ]; then
+                curl -fsS "http://127.0.0.1:$port/__test_metrics" | python3 -c 'import json,sys; m=json.load(sys.stdin); print("Emulator concurrency:",m); assert m["max_active"] >= 2 and len(m["instances"]) == 4'
+              fi
             fi
           fi
           echo 'Synthetic package directory validated; no artifact was published.'
