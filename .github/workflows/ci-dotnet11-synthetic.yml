@@ -165,6 +165,9 @@ jobs:
                 docker logs "$mongo" || true
                 exit 1
               fi
+              if [ "$TENANT_SMOKE" = finance-concurrent ]; then
+                curl -fsS "http://127.0.0.1:$port/__test_metrics" | python3 -c 'import json,sys; m=json.load(sys.stdin); print("Emulator concurrency:",m); assert m["max_active"] >= 2 and len(m["instances"]) == 4'
+              fi
             fi
           fi
           echo 'Synthetic package directory validated; no artifact was published.'

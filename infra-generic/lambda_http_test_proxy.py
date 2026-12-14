@@ -15,11 +15,23 @@ if INSTANCE_COUNT not in (1, 4):
     raise SystemExit('Only one or four local Lambda instances are allowed')
 INSTANCE_NUMBERS = itertools.cycle(range(INSTANCE_COUNT))
 INSTANCE_LOCKS = [threading.Lock() for _ in range(INSTANCE_COUNT)]
+METRICS_LOCK = threading.Lock()
+METRICS = {'active': 0, 'max_active': 0, 'instances': set()}
 
 
 class Proxy(http.server.BaseHTTPRequestHandler):
     def handle_request(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if self.command == 'GET' and parsed.path == '/__test_metrics':
+            with METRICS_LOCK:
+                payload = json.dumps({'max_active': METRICS['max_active'],
+                                      'instances': sorted(METRICS['instances'])}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if not parsed.path.startswith('/api/') and parsed.path != '/health':
             self.send_error(400)
             return
@@ -41,8 +53,16 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         try:
             # An actual Lambda execution environment handles one invocation at a time.
             with INSTANCE_LOCKS[instance]:
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    result = json.load(response)
+                with METRICS_LOCK:
+                    METRICS['active'] += 1
+                    METRICS['max_active'] = max(METRICS['max_active'], METRICS['active'])
+                    METRICS['instances'].add(instance)
+                try:
+                    with urllib.request.urlopen(request, timeout=30) as response:
+                        result = json.load(response)
+                finally:
+                    with METRICS_LOCK:
+                        METRICS['active'] -= 1
             body = result.get('body') or ''
             data = base64.b64decode(body) if result.get('isBase64Encoded') else body.encode()
             self.send_response(result['statusCode'])
