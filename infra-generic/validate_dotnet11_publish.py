@@ -7,6 +7,7 @@ import json
 import os
 import re
 import stat
+import struct
 import sys
 from pathlib import Path
 
@@ -56,8 +57,13 @@ def validate(directory: Path, assembly: str) -> None:
         raise ValueError('Bootstrap must be executable')
     for name in ('bootstrap', *ICU, *RUNTIME):
         with (root / name).open('rb') as stream:
-            header = stream.read(20)
-        if len(header) < 20 or header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
+            header = stream.read(64)
+        valid_types = (2, 3) if name == 'bootstrap' else (3,)
+        if (len(header) < 64 or header[:7] != b'\x7fELF\x02\x01\x01'
+                or struct.unpack_from('<H', header, 16)[0] not in valid_types
+                or struct.unpack_from('<H', header, 18)[0] != 62
+                or struct.unpack_from('<I', header, 20)[0] != 1
+                or struct.unpack_from('<H', header, 52)[0] != 64):
             raise ValueError(f'Expected Linux x86-64 ELF: {name}')
     config = root / f'{assembly}.runtimeconfig.json'
     if config.stat().st_size > 1024 * 1024:

@@ -8,7 +8,8 @@ from pathlib import Path
 
 import validate_dotnet11_publish as subject
 
-ELF = b'\x7fELF\x02\x01' + b'\x00' * 12 + b'\x3e\x00' + b'\x00' * 8
+ELF = (b'\x7fELF\x02\x01\x01' + b'\x00' * 9 + b'\x03\x00\x3e\x00'
+       + b'\x01\x00\x00\x00' + b'\x00' * 28 + b'\x40\x00' + b'\x00' * 10)
 CONFIG = {'runtimeOptions': {'tfm': 'net11.0', 'includedFrameworks': [
     {'name': 'Microsoft.NETCore.App', 'version': '11.0.1'},
     {'name': 'Microsoft.AspNetCore.App', 'version': '11.0.1'}]}}
@@ -46,6 +47,15 @@ class PublishValidationTests(unittest.TestCase):
         (self.root / 'bootstrap').write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError, 'ELF'):
             subject.validate(self.root, 'App')
+
+    def test_truncated_or_invalid_elf_headers_are_rejected(self):
+        for payload in (ELF[:20], ELF[:16] + b'\x01\x00' + ELF[18:],
+                        ELF[:20] + b'\x00' * 4 + ELF[24:],
+                        ELF[:52] + b'\x00\x00' + ELF[54:]):
+            with self.subTest(payload=payload):
+                (self.root / 'libcoreclr.so').write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, 'ELF'):
+                    subject.validate(self.root, 'App')
 
     def test_oversized_publish_directory_is_rejected(self):
         with patch.object(subject, 'MAX_BYTES', 1):
