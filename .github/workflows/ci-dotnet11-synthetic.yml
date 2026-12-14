@@ -30,6 +30,11 @@ on:
         required: false
         default: GET
         type: string
+      tenant-smoke:
+        description: Run an existing synthetic tenant isolation smoke through the emulator
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -70,13 +75,16 @@ jobs:
           EMULATOR_SMOKE: ${{ inputs.emulator-smoke }}
           PROTECTED_PATH: ${{ inputs.protected-path }}
           PROTECTED_METHOD: ${{ inputs.protected-method }}
+          TENANT_SMOKE: ${{ inputs.tenant-smoke }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           mongo=''
           lambda=''
           network=''
+          proxy=''
           cleanup() {
+            if [ -n "$proxy" ]; then kill "$proxy" 2>/dev/null || true; fi
             for id in "$lambda" "$mongo"; do
               if [ -n "$id" ]; then docker rm -f "$id" >/dev/null 2>&1 || true; fi
             done
@@ -90,13 +98,21 @@ jobs:
           docker run --rm --network none --entrypoint /bin/sh -v "$work/icu:/out" vyracare-dotnet11-synthetic-icu -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
           python3 experimental-infra/infra-generic/stage_dotnet11_synthetic.py "$work/publish" "$work/icu" "$work/stage" "$ASSEMBLY_NAME"
           if [ "$EMULATOR_SMOKE" = true ]; then
+            case "$TENANT_SMOKE" in
+              '') SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real ;;
+              appointments) SMOKE_JWT_KEY=synthetic-appointments-pilot-never-use-for-real; port=51902; script=experiments/dotnet11-appointments/tenant-smoke.cjs ;;
+              client) SMOKE_JWT_KEY=synthetic-client-pilot-key-never-use-for-real; port=51901; script=experiments/dotnet11-client/tenant-smoke.cjs ;;
+              finance) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experimental-infra/infra-generic/lambda_finance_tenant_smoke.cjs ;;
+              *) echo 'Unsupported synthetic tenant smoke' >&2; exit 1 ;;
+            esac
+            export SMOKE_JWT_KEY
             network="dotnet11-rie-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             docker network create "$network" >/dev/null
             mongo="$(docker run -d --network "$network" --network-alias mongo mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 --quiet)"
             lambda="$(docker run -d --network "$network" -p 127.0.0.1:5096:8080 \
               -v "$work/stage:/var/task:ro" \
               -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' \
-              -e 'Jwt__Key=synthetic-signing-key-do-not-use-for-real' \
+              -e "Jwt__Key=$SMOKE_JWT_KEY" \
               -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' \
               -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
               -e 'Mongo__Database=synthetic' vyracare-dotnet11-synthetic-icu unused)"
@@ -112,6 +128,12 @@ jobs:
             echo 'Staged Lambda bootstrap returned the application OpenAPI document in the local emulator.'
             if [ -n "$PROTECTED_PATH" ]; then
               python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
+            fi
+            if [ -n "$TENANT_SMOKE" ]; then
+              test -f "$script"
+              python3 experimental-infra/infra-generic/lambda_http_test_proxy.py "$port" &
+              proxy=$!
+              node "$script"
             fi
           fi
           echo 'Synthetic package directory validated; no artifact was published.'

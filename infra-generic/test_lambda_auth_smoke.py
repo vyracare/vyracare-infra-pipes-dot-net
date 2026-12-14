@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import re
 import sys
 import time
@@ -22,7 +23,8 @@ def main(method, path):
                      'exp': int(time.time()) + 600})
     message = f'{header}.{claims}'
     signature = base64.urlsafe_b64encode(hmac.new(
-        b'synthetic-signing-key-do-not-use-for-real', message.encode(), hashlib.sha256).digest()).decode().rstrip('=')
+        os.environ.get('SMOKE_JWT_KEY', 'synthetic-signing-key-do-not-use-for-real').encode(),
+        message.encode(), hashlib.sha256).digest()).decode().rstrip('=')
     for bearer, expected in ((None, 401), (f'{message}.{signature}', 403)):
         headers = {'host': 'localhost', 'content-type': 'application/json'}
         if bearer:
