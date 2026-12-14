@@ -105,6 +105,7 @@ jobs:
               finance) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experimental-infra/infra-generic/lambda_finance_tenant_smoke.cjs ;;
               finance-concurrent) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experiments/dotnet11-finance/tenant-smoke.cjs ;;
               tenancy) SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real; port=51906; script=experiments/dotnet11-tenancy/tenant-flow-smoke.cjs ;;
+              authentication) SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real ;;
               *) echo 'Unsupported synthetic tenant smoke' >&2; exit 1 ;;
             esac
             export SMOKE_JWT_KEY
@@ -139,6 +140,7 @@ jobs:
               -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' \
               -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
               -e 'Mongo__Database=synthetic' -e 'Tenancy__InternalApiKey=synthetic-internal-key' \
+              -e 'TenancyApi__BaseUrl=http://127.0.0.1:51907' -e 'TenancyApi__InternalApiKey=synthetic-internal-key' \
                 vyracare-dotnet11-synthetic-icu unused)"
               lambda_ids+=("$lambda")
               ready=false
@@ -155,7 +157,14 @@ jobs:
             if [ -n "$PROTECTED_PATH" ]; then
               python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
             fi
-            if [ -n "$TENANT_SMOKE" ]; then
+            if [ "$TENANT_SMOKE" = authentication ]; then
+              docker run --rm --network "container:$lambda" \
+                -v "$PWD/experiments/dotnet11-authentication:/app:ro" \
+                -v "$PWD/experimental-infra/infra-generic:/scripts:ro" \
+                --entrypoint /bin/sh node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
+                -c 'node /scripts/lambda_auth_http_proxy.cjs & proxy=$!; trap "kill $proxy 2>/dev/null || true" EXIT; sleep 1; node /app/register-login-smoke.cjs' \
+                || { docker logs "$lambda"; exit 1; }
+            elif [ -n "$TENANT_SMOKE" ]; then
               test -f "$script"
               python3 experimental-infra/infra-generic/lambda_http_test_proxy.py "$port" &
               proxy=$!
