@@ -294,6 +294,7 @@ jobs:
               import_if_missing aws_apigatewayv2_authorizer.jwt "$api_id/$authorizer_id"
             fi
 
+            import_route_if_exists aws_apigatewayv2_route.health "GET /health"
             import_route_if_exists aws_apigatewayv2_route.auth_login "POST /api/auth/login"
             import_route_if_exists aws_apigatewayv2_route.auth_register "POST /api/auth/register"
             import_route_if_exists 'aws_apigatewayv2_route.auth_me["GET /api/auth/me"]' "GET /api/auth/me"
