@@ -6,6 +6,8 @@ on:
     paths:
       - 'infra-generic/validate_managed_dotnet10.py'
       - 'infra-generic/test_validate_managed_dotnet10.py'
+      - 'infra-generic/validate_lambda_zip_preflight.py'
+      - 'infra-generic/test_validate_lambda_zip_preflight.py'
       - '.github/workflows/cd-auth-dot-net.yml'
       - '.github/workflows/cd-generic-dot-net.yml'
       - '.github/workflows/managed-dotnet10-guard.yml'
@@ -16,8 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify incompatible packages fail closed
-        run: python3 -B -m unittest discover -s infra-generic -p 'test_validate_managed_dotnet10.py'
+      - name: Verify runtime compatibility and ZIP preflight gates
+        run: |
+          python3 -B -m unittest discover -s infra-generic -p 'test_validate_managed_dotnet10.py'
+          python3 -B -m unittest discover -s infra-generic -p 'test_validate_lambda_zip_preflight.py'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
