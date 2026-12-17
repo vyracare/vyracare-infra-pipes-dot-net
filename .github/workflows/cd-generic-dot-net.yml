@@ -47,6 +47,11 @@ on:
         required: false
         default: '["*"]'
         type: string
+      finance-invoice-v2-dev-tenant:
+        description: "Tenant isolado para o piloto de recebimentos V2 em dev"
+        required: false
+        default: ''
+        type: string
       route-base-path:
         description: "Base path da API no API Gateway sem barra inicial (ex: api/catalog)"
         required: true
@@ -206,6 +211,7 @@ jobs:
           python <<'PY'
           import json
           import os
+          import re
 
           variables = {}
           mongo_database = os.environ.get("MONGO_DATABASE", "").strip()
@@ -215,6 +221,19 @@ jobs:
           cors_allowed_origins = os.environ.get("CORS_ALLOWED_ORIGINS", "").strip()
           jwt_issuer = os.environ.get("JWT_ISSUER", "").strip()
           jwt_audience = os.environ.get("JWT_AUDIENCE", "").strip()
+
+          pilot_tenant = os.environ.get("FINANCE_INVOICE_V2_DEV_TENANT", "").strip()
+          if pilot_tenant:
+            deployment = (
+              os.environ.get("GITHUB_REPOSITORY"),
+              os.environ.get("GITHUB_REF"),
+              os.environ.get("LAMBDA_FUNCTION_FULL_NAME"),
+            )
+            if deployment != ("vyracare/vyracare-api-finance", "refs/heads/develop", "vyracare-api-finance-dev"):
+              raise SystemExit("The invoice V2 tenant pilot is restricted to Finance Dev.")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", pilot_tenant):
+              raise SystemExit("Invalid invoice V2 pilot tenant identifier.")
+            variables["Finance__RequireInvoiceClientV2ForTenants__0"] = pilot_tenant
 
           if mongo_database:
             variables["Mongo__Database"] = mongo_database
@@ -243,6 +262,7 @@ jobs:
             env_file.write("\nEOF\n")
           PY
         env:
+          FINANCE_INVOICE_V2_DEV_TENANT: ${{ inputs['finance-invoice-v2-dev-tenant'] }}
           MONGO_DATABASE: ${{ env.MONGO_DATABASE }}
           MONGO_PARAMETER_NAME: ${{ env.MONGO_PARAMETER_NAME }}
           JWT_PARAMETER_NAME: ${{ env.JWT_PARAMETER_NAME }}
