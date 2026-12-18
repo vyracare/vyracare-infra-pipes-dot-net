@@ -288,6 +288,13 @@ resource "aws_apigatewayv2_route" "auth_employees_update" {
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
+resource "aws_apigatewayv2_route" "auth_employees_status" {
+  count     = contains(["dev", "hml", "prod"], var.env_suffix) ? 1 : 0
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "PATCH /api/auth/employees/{id}/status"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
 resource "aws_apigatewayv2_route" "swagger_root" {
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "ANY /swagger"
