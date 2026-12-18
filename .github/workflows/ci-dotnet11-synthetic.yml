@@ -1,0 +1,182 @@
+name: CI - Synthetic .NET 11 package (no deployment)
+
+on:
+  workflow_call:
+    inputs:
+      project-path:
+        description: Project path in the calling repository
+        required: true
+        type: string
+      assembly-name:
+        description: Application assembly and executable name
+        required: true
+        type: string
+      infrastructure-revision:
+        description: Exact SHA of the experimental infrastructure revision
+        required: true
+        type: string
+      emulator-smoke:
+        description: Execute the staged bootstrap in a local Lambda emulator
+        required: false
+        default: false
+        type: boolean
+      protected-path:
+        description: Protected route to test without credentials and without tenant permissions
+        required: false
+        default: ''
+        type: string
+      protected-method:
+        description: HTTP method of protected route
+        required: false
+        default: GET
+        type: string
+      tenant-smoke:
+        description: Run an existing synthetic tenant isolation smoke through the emulator
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout caller at triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check project path and infrastructure revision
+        env:
+          PROJECT_PATH: ${{ inputs.project-path }}
+          INFRA_REVISION: ${{ inputs.infrastructure-revision }}
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_PATH" =~ ^[A-Za-z0-9._/-]+\.csproj$ && "$PROJECT_PATH" != /* && "$PROJECT_PATH" != *..* ]]
+          [[ "$INFRA_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          test -f "$PROJECT_PATH"
+      - name: Checkout experimental infrastructure
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vyracare/vyracare-infra-pipes-dot-net
+          ref: ${{ inputs.infrastructure-revision }}
+          path: experimental-infra
+          persist-credentials: false
+      - name: Set up .NET 11
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.101
+      - name: Build and validate synthetic package directory
+        env:
+          PROJECT_PATH: ${{ inputs.project-path }}
+          ASSEMBLY_NAME: ${{ inputs.assembly-name }}
+          EMULATOR_SMOKE: ${{ inputs.emulator-smoke }}
+          PROTECTED_PATH: ${{ inputs.protected-path }}
+          PROTECTED_METHOD: ${{ inputs.protected-method }}
+          TENANT_SMOKE: ${{ inputs.tenant-smoke }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          mongo=''
+          lambda_ids=()
+          network=''
+          proxy=''
+          cleanup() {
+            if [ -n "$proxy" ]; then kill "$proxy" 2>/dev/null || true; fi
+            for id in "${lambda_ids[@]}" "$mongo"; do
+              if [ -n "$id" ]; then docker rm -f "$id" >/dev/null 2>&1 || true; fi
+            done
+            if [ -n "$network" ]; then docker network rm "$network" >/dev/null 2>&1 || true; fi
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          mkdir -p "$work/publish" "$work/icu"
+          dotnet publish "$PROJECT_PATH" -c Release -r linux-x64 --self-contained true -o "$work/publish"
+          docker build -f experimental-infra/infra-generic/Dockerfile.synthetic-icu -t vyracare-dotnet11-synthetic-icu experimental-infra/infra-generic
+          docker run --rm --network none --entrypoint /bin/sh -v "$work/icu:/out" vyracare-dotnet11-synthetic-icu -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
+          python3 experimental-infra/infra-generic/stage_dotnet11_synthetic.py "$work/publish" "$work/icu" "$work/stage" "$ASSEMBLY_NAME"
+          if [ "$EMULATOR_SMOKE" = true ]; then
+            case "$TENANT_SMOKE" in
+              '') SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real ;;
+              appointments) SMOKE_JWT_KEY=synthetic-appointments-pilot-never-use-for-real; port=51902; script=experiments/dotnet11-appointments/tenant-smoke.cjs ;;
+              client) SMOKE_JWT_KEY=synthetic-client-pilot-key-never-use-for-real; port=51901; script=experiments/dotnet11-client/tenant-smoke.cjs ;;
+              finance) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experimental-infra/infra-generic/lambda_finance_tenant_smoke.cjs ;;
+              finance-concurrent) SMOKE_JWT_KEY=synthetic-finance-pilot-key-never-use-for-real; port=51903; script=experiments/dotnet11-finance/tenant-smoke.cjs ;;
+              tenancy) SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real; port=51906; script=experiments/dotnet11-tenancy/tenant-flow-smoke.cjs ;;
+              authentication) SMOKE_JWT_KEY=synthetic-signing-key-do-not-use-for-real ;;
+              *) echo 'Unsupported synthetic tenant smoke' >&2; exit 1 ;;
+            esac
+            export SMOKE_JWT_KEY
+            network="dotnet11-rie-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            docker network create "$network" >/dev/null
+            mongo_args=(--quiet)
+            if [ "$TENANT_SMOKE" = tenancy ]; then mongo_args=(mongod --replSet rs0 --bind_ip_all --quiet); fi
+            mongo="$(docker run -d --network "$network" --network-alias mongo mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 "${mongo_args[@]}")"
+            if [ "$TENANT_SMOKE" = tenancy ]; then
+              mongo_ready=false
+              for attempt in $(seq 1 40); do
+                if docker exec "$mongo" mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' 2>/dev/null | grep -q 1; then mongo_ready=true; break; fi
+                sleep 1
+              done
+              if [ "$mongo_ready" != true ]; then docker logs "$mongo"; exit 1; fi
+              docker exec "$mongo" mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]})'
+              mongo_primary=false
+              for attempt in $(seq 1 40); do
+                if docker exec "$mongo" mongosh --quiet --eval 'db.hello().isWritablePrimary' 2>/dev/null | grep -q true; then mongo_primary=true; break; fi
+                sleep 1
+              done
+              if [ "$mongo_primary" != true ]; then docker logs "$mongo"; exit 1; fi
+            fi
+            LAMBDA_EMULATOR_COUNT=1
+            if [ "$TENANT_SMOKE" = finance-concurrent ]; then LAMBDA_EMULATOR_COUNT=4; fi
+            export LAMBDA_EMULATOR_COUNT
+            for instance in $(seq 0 $((LAMBDA_EMULATOR_COUNT - 1))); do
+              lambda="$(docker run -d --network "$network" -p "127.0.0.1:$((5096 + instance)):8080" \
+              -v "$work/stage:/var/task:ro" \
+              -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' \
+              -e "Jwt__Key=$SMOKE_JWT_KEY" \
+              -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' \
+              -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
+              -e 'Mongo__Database=synthetic' -e 'Tenancy__InternalApiKey=synthetic-internal-key' \
+              -e 'TenancyApi__BaseUrl=http://127.0.0.1:51907' -e 'TenancyApi__InternalApiKey=synthetic-internal-key' \
+                vyracare-dotnet11-synthetic-icu unused)"
+              lambda_ids+=("$lambda")
+              ready=false
+              for attempt in $(seq 1 30); do
+                if curl --max-time 10 -fsS -X POST "http://127.0.0.1:$((5096 + instance))/2015-03-31/functions/function/invocations" \
+                -H 'content-type: application/json' \
+                -d '{"version":"2.0","routeKey":"GET /swagger/v1/swagger.json","rawPath":"/swagger/v1/swagger.json","rawQueryString":"","headers":{"host":"localhost"},"requestContext":{"http":{"method":"GET","path":"/swagger/v1/swagger.json","protocol":"HTTP/1.1","sourceIp":"127.0.0.1"}},"isBase64Encoded":false}' \
+                | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r.get("statusCode") == 200; body=json.loads(r["body"]); assert body.get("openapi") and body.get("paths")'; then ready=true; break; fi
+                sleep 2
+              done
+              if [ "$ready" != true ]; then docker logs "$lambda"; exit 1; fi
+            done
+            echo 'Staged Lambda bootstrap returned the application OpenAPI document in the local emulator.'
+            if [ -n "$PROTECTED_PATH" ]; then
+              python3 experimental-infra/infra-generic/test_lambda_auth_smoke.py "$PROTECTED_METHOD" "$PROTECTED_PATH"
+            fi
+            if [ "$TENANT_SMOKE" = authentication ]; then
+              docker run --rm --network "container:$lambda" \
+                -v "$PWD/experiments/dotnet11-authentication:/app:ro" \
+                -v "$PWD/experimental-infra/infra-generic:/scripts:ro" \
+                --entrypoint /bin/sh node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
+                -c 'node /scripts/lambda_auth_http_proxy.cjs & proxy=$!; trap "kill $proxy 2>/dev/null || true" EXIT; sleep 1; node /app/register-login-smoke.cjs' \
+                || { docker logs "$lambda"; exit 1; }
+            elif [ -n "$TENANT_SMOKE" ]; then
+              test -f "$script"
+              python3 experimental-infra/infra-generic/lambda_http_test_proxy.py "$port" &
+              proxy=$!
+              if ! node "$script"; then
+                echo 'Synthetic emulator smoke failed; collecting local Lambda and MongoDB logs.' >&2
+                for id in "${lambda_ids[@]}"; do docker logs "$id" || true; done
+                docker logs "$mongo" || true
+                exit 1
+              fi
+              if [ "$TENANT_SMOKE" = finance-concurrent ]; then
+                curl -fsS "http://127.0.0.1:$port/__test_metrics" | python3 -c 'import json,sys; m=json.load(sys.stdin); print("Emulator concurrency:",m); assert m["max_active"] >= 2 and len(m["instances"]) == 4'
+              fi
+            fi
+          fi
+          echo 'Synthetic package directory validated; no artifact was published.'
