@@ -1,0 +1,94 @@
+mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/vyracare-dotnet11-pilot-dev-exec" }
+  }
+
+  mock_resource "aws_lambda_function" {
+    defaults = {
+      version = "1"
+      arn     = "arn:aws:lambda:us-east-1:123456789012:function:vyracare-dotnet11-pilot-dev"
+    }
+  }
+
+  mock_resource "aws_lambda_alias" {
+    defaults = { arn = "arn:aws:lambda:us-east-1:123456789012:function:vyracare-dotnet11-pilot-dev:dotnet11-pilot" }
+  }
+}
+
+run "disabled_is_noop_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_lambda_function.pilot) == 0 && length(aws_lambda_alias.pilot) == 0
+    error_message = "A normal plan must not create the .NET 11 pilot unless enable_pilot is explicitly true."
+  }
+
+  assert {
+    condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null
+    error_message = "Disabled pilot outputs must be null."
+  }
+}
+
+run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
+  command = plan
+
+  variables {
+    enable_pilot                   = true
+    github_oidc_provider_arn       = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+    github_repository              = "vyracare/vyracare-api-tenancy"
+    artifact_bucket_name           = "vyracare-dotnet-pilot-artifacts-example"
+    artifact_bucket_region         = "us-east-1"
+    artifact_key                   = "dotnet11/dev/vyracare-dotnet11-pilot-dev/0000000000000000000000000000000000000000000000000000000000000000.zip"
+    artifact_object_version        = "synthetic-object-version"
+    artifact_sha256_hex            = "0000000000000000000000000000000000000000000000000000000000000000"
+    artifact_sha256_base64         = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    mongo_parameter_arn            = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/mongo"
+    jwt_parameter_arn              = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/jwt"
+    internal_api_key_parameter_arn = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/internal-api-key"
+    parameter_kms_key_arns         = ["arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"]
+    parameter_environment_keys     = { mongo = "MONGO_PARAMETER_NAME", jwt = "JWT_PARAMETER_NAME", internal_api_key = "TENANCY_INTERNAL_API_KEY_PARAMETER_NAME" }
+  }
+
+  assert {
+    condition     = aws_lambda_function.pilot[0].function_name == "vyracare-dotnet11-pilot-dev" && aws_lambda_function.pilot[0].runtime == "provided.al2023" && aws_lambda_function.pilot[0].handler == "bootstrap"
+    error_message = "The only function must be the fixed, isolated .NET 11 custom runtime pilot."
+  }
+
+  assert {
+    condition     = aws_lambda_alias.pilot[0].name == "dotnet11-pilot" && aws_lambda_alias.pilot[0].function_name == aws_lambda_function.pilot[0].function_name
+    error_message = "The candidate alias must target the isolated pilot function only."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.pilot_parameters[0].policy).Statement[0].Resource == [
+      "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/mongo",
+      "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/jwt",
+      "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/internal-api-key"
+    ]
+    error_message = "The execution role must only read the three explicit dedicated pilot parameters."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.pilot_parameter_kms[0].policy).Statement[0].Resource == ["arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"]
+    error_message = "The execution role must only decrypt the explicit pilot parameter KMS key."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:environment:dotnet11-dev-pilot"
+    error_message = "The deploy role must require both the exact repository environment and develop branch."
+  }
+}
+
+run "enabled_missing_inputs_fails_closed" {
+  command = plan
+
+  variables {
+    enable_pilot = true
+  }
+
+  expect_failures = [terraform_data.required_inputs, aws_iam_role.pilot_deploy]
+}
