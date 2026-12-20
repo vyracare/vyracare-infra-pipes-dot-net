@@ -178,9 +178,12 @@ jobs:
         if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
         env:
           AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          BRANCH_NAME: ${{ inputs['branch-name'] }}
+          LAMBDA_FUNCTION_BASE: ${{ inputs['lambda-function-name'] }}
+          LAMBDA_RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
         run: |
           set -euo pipefail
-          if [[ "${{ inputs['branch-name'] }}" != "develop" ]]; then
+          if [[ "$BRANCH_NAME" != "develop" ]]; then
             echo 'The .NET 11 custom runtime can only run from develop.' >&2
             exit 1
           fi
@@ -188,7 +191,11 @@ jobs:
             echo 'Configure the Dev-only AWS_DEPLOY_ROLE_ARN GitHub secret before enabling the pilot.' >&2
             exit 1
           fi
-
+          python3 infra-repo/infra-generic/dotnet11_release_gate.py resolve \
+            --branch "$BRANCH_NAME" \
+            --runtime-mode "$LAMBDA_RUNTIME_MODE" \
+            --function-name "$LAMBDA_FUNCTION_BASE" \
+            --github-env "$RUNNER_TEMP/dotnet11-oidc-preflight.env"
       - name: Configure Dev AWS credentials through OIDC
         if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
         uses: aws-actions/configure-aws-credentials@v4

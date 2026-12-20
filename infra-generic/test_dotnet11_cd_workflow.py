@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from pathlib import Path
 
 
@@ -14,6 +14,12 @@ class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
         self.assertIn("default: managed-dotnet10", self.workflow)
         self.assertIn("The .NET 11 custom runtime can only run from develop.", self.workflow)
         self.assertIn("role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}", self.workflow)
+
+    def test_dev_target_preflight_runs_before_oidc_assume_role(self):
+        preflight = self.workflow.index("dotnet11_release_gate.py resolve")
+        assume_role = self.workflow.index("Configure Dev AWS credentials through OIDC")
+        self.assertLess(preflight, assume_role)
+        self.assertIn("LAMBDA_FUNCTION_BASE: ${{ inputs['lambda-function-name'] }}", self.workflow)
 
     def test_large_package_is_versioned_and_checksum_checked_in_s3(self):
         self.assertIn("Stage versioned S3 artifact", self.workflow)
