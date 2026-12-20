@@ -281,6 +281,13 @@ resource "aws_apigatewayv2_route" "auth_employees_detail" {
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 
+resource "aws_apigatewayv2_route" "auth_employees_delete" {
+  count     = contains(["dev", "hml", "prod"], var.env_suffix) ? 1 : 0
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "DELETE /api/auth/employees/{id}"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
 resource "aws_apigatewayv2_route" "auth_employees_update" {
   count     = contains(["dev", "hml", "prod"], var.env_suffix) ? 1 : 0
   api_id    = aws_apigatewayv2_api.http_api.id
