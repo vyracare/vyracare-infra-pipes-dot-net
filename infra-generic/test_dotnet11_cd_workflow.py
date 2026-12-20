@@ -1,0 +1,34 @@
+﻿import unittest
+from pathlib import Path
+
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "cd-generic-dot-net.yml"
+
+
+class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = WORKFLOW.read_text(encoding="utf-8")
+
+    def test_custom_runtime_is_development_only_and_managed_default_remains(self):
+        self.assertIn("default: managed-dotnet10", self.workflow)
+        self.assertIn("The .NET 11 custom runtime can only run from develop.", self.workflow)
+        self.assertIn("role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}", self.workflow)
+
+    def test_large_package_is_versioned_and_checksum_checked_in_s3(self):
+        self.assertIn("Stage versioned S3 artifact", self.workflow)
+        self.assertIn("--checksum-algorithm SHA256", self.workflow)
+        self.assertIn("--checksum-sha256", self.workflow)
+        self.assertIn("--version-id \"$version_id\"", self.workflow)
+        self.assertIn('TF_VAR_lambda_s3_object_version=$version_id', self.workflow)
+
+    def test_candidate_smoke_does_not_move_live_alias_and_restores_candidate(self):
+        self.assertIn("Smoke .NET 11 candidate and restore isolated alias on failure", self.workflow)
+        self.assertIn("--qualifier dotnet11-pilot", self.workflow)
+        self.assertIn("aws lambda update-alias", self.workflow)
+        self.assertIn("aws lambda delete-alias", self.workflow)
+        self.assertIn("inputs['lambda-runtime-mode'] != 'dotnet11-custom-al2023'", self.workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

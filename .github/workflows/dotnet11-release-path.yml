@@ -1,0 +1,50 @@
+﻿name: .NET 11 Custom Runtime Release Path
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/cd-generic-dot-net.yml"
+      - ".github/workflows/dotnet11-release-path.yml"
+      - "infra-generic/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - ".github/workflows/cd-generic-dot-net.yml"
+      - ".github/workflows/dotnet11-release-path.yml"
+      - "infra-generic/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-dotnet11-release-path:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.2
+
+      - name: Check Terraform formatting
+        working-directory: infra-generic
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform without backend
+        working-directory: infra-generic
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate Terraform
+        working-directory: infra-generic
+        run: terraform validate -no-color
+
+      - name: Test Terraform module with mocked AWS provider
+        working-directory: infra-generic
+        run: terraform test -no-color
+
+      - name: Test package and release workflow gates
+        run: python -m unittest -v infra-generic.test_dotnet11_release_gate infra-generic.test_stage_dotnet11_lambda infra-generic.test_validate_dotnet11_publish infra-generic.test_dotnet11_cd_workflow

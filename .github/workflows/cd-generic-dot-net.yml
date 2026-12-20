@@ -15,6 +15,16 @@ on:
         description: "Caminho do .csproj no repo do backend"
         required: true
         type: string
+      lambda-runtime-mode:
+        description: "Runtime .NET da Lambda; o modo customizado permanece restrito a Dev"
+        required: false
+        default: managed-dotnet10
+        type: string
+      lambda-assembly-name:
+        description: "Assembly .NET usado no bootstrap do runtime customizado; normalmente o nome do projeto sem .dll"
+        required: false
+        default: ''
+        type: string
       output-dir:
         description: "Diretório de saída do publish"
         required: false
@@ -72,8 +82,9 @@ on:
         required: true
         type: string
     secrets:
-      AWS_ACCESS_KEY_ID: { required: true }
-      AWS_SECRET_ACCESS_KEY: { required: true }
+      AWS_ACCESS_KEY_ID: { required: false }
+      AWS_SECRET_ACCESS_KEY: { required: false }
+      AWS_DEPLOY_ROLE_ARN: { required: false }
       AWS_REGION: { required: false }
       PAT_TOKEN: { required: true }
       MONGO_URI: { required: false }
@@ -82,12 +93,14 @@ on:
       JWT_ISSUER: { required: false }
       JWT_AUDIENCE: { required: false }
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   deploy-terraform:
     runs-on: ubuntu-latest
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
       TF_VAR_cors_extra_allow_headers: ${{ inputs['cors-extra-allow-headers'] }}
       TF_VAR_cors_allow_origins: ${{ inputs['cors-allow-origins'] }}
@@ -100,6 +113,11 @@ jobs:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
             const branch = process.env.BRANCH_NAME;
+            const runtimeMode = process.env.RUNTIME_MODE;
+            if (runtimeMode === 'dotnet11-custom-al2023') {
+              core.setOutput('ref', '');
+              return;
+            }
             if (!branch) {
               core.setOutput('ref', '');
               return;
@@ -121,6 +139,7 @@ jobs:
             }
         env:
           BRANCH_NAME: ${{ inputs['branch-name'] }}
+          RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
 
       - name: Checkout Infra (branch)
         if: steps.resolve_checkout_ref.outputs.ref != ''
@@ -147,10 +166,41 @@ jobs:
           token: ${{ secrets.PAT_TOKEN }}
           path: backend
 
+      - name: Configure AWS credentials for managed runtime
+        if: ${{ inputs['lambda-runtime-mode'] != 'dotnet11-custom-al2023' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
+      - name: Require Dev OIDC role for .NET 11 pilot
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs['branch-name'] }}" != "develop" ]]; then
+            echo 'The .NET 11 custom runtime can only run from develop.' >&2
+            exit 1
+          fi
+          if [[ -z "$AWS_DEPLOY_ROLE_ARN" ]]; then
+            echo 'Configure the Dev-only AWS_DEPLOY_ROLE_ARN GitHub secret before enabling the pilot.' >&2
+            exit 1
+          fi
+
+      - name: Configure Dev AWS credentials through OIDC
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: vyracare-dotnet11-dev-pilot
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.404"
+          dotnet-version: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' && '11.0.101' || '10.0.404' }}
 
       - name: Restore
         run: dotnet restore "backend/${{ inputs['project-path'] }}"
@@ -159,11 +209,37 @@ jobs:
         run: dotnet build "backend/${{ inputs['project-path'] }}" -c Release --no-restore
 
       - name: Publish (linux-x64)
+        env:
+          LAMBDA_RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
+          PROJECT_PATH: backend/${{ inputs['project-path'] }}
+          OUTPUT_DIR: ${{ inputs['output-dir'] }}
         run: |
+          set -euo pipefail
           mkdir -p "${{ inputs['output-dir'] }}"
-          dotnet publish "backend/${{ inputs['project-path'] }}" -c Release -r linux-x64 --self-contained false -o "${{ inputs['output-dir'] }}"
+          self_contained=false
+          if [[ "$LAMBDA_RUNTIME_MODE" == "dotnet11-custom-al2023" ]]; then self_contained=true; fi
+          dotnet publish "$PROJECT_PATH" -c Release -r linux-x64 --self-contained "$self_contained" -p:UseAppHost=true -o "$OUTPUT_DIR"
+
+      - name: Stage and package .NET 11 Dev candidate
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        env:
+          PUBLISH_DIR: ${{ inputs['output-dir'] }}
+          ASSEMBLY_NAME: ${{ inputs['lambda-assembly-name'] || inputs['lambda-handler'] }}
+        run: |
+          set -euo pipefail
+          work="$GITHUB_WORKSPACE/dotnet11-release"
+          mkdir -p "$work/icu"
+          docker build -f infra-repo/infra-generic/Dockerfile.dotnet11-icu -t vyracare-dotnet11-icu infra-repo/infra-generic
+          docker run --rm --network none --entrypoint /bin/sh \
+            -v "$work/icu:/out" vyracare-dotnet11-icu \
+            -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
+          python3 infra-repo/infra-generic/stage_dotnet11_lambda.py \
+            "$PUBLISH_DIR" "$work/icu" "$work/stage" "$ASSEMBLY_NAME"
+          (cd "$work/stage" && zip -X -r "$GITHUB_WORKSPACE/dotnet11-lambda.zip" .)
+          echo "TF_VAR_lambda_source_dir=$work/stage" >> "$GITHUB_ENV"
 
       - name: Checkout runtime compatibility guard
+        if: ${{ inputs['lambda-runtime-mode'] != 'dotnet11-custom-al2023' }}
         uses: actions/checkout@v4
         with:
           repository: vyracare/vyracare-infra-pipes-dot-net
@@ -173,24 +249,33 @@ jobs:
           persist-credentials: false
 
       - name: Verify managed Lambda runtime compatibility
+        if: ${{ inputs['lambda-runtime-mode'] != 'dotnet11-custom-al2023' }}
         env:
           PUBLISH_OUTPUT: ${{ inputs['output-dir'] }}
         run: python3 runtime-guard/infra-generic/validate_managed_dotnet10.py "$PUBLISH_OUTPUT"
 
       - name: Resolve deployment context
         shell: bash
+        env:
+          BRANCH_NAME: ${{ inputs['branch-name'] }}
+          RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
+          LAMBDA_FUNCTION_BASE: ${{ inputs['lambda-function-name'] }}
         run: |
           set -euo pipefail
 
-          branch_name="${{ inputs['branch-name'] }}"
+          python3 infra-repo/infra-generic/dotnet11_release_gate.py resolve \
+            --branch "$BRANCH_NAME" \
+            --runtime-mode "$RUNTIME_MODE" \
+            --function-name "$LAMBDA_FUNCTION_BASE" \
+            --github-env "$GITHUB_ENV"
 
-          if [ "$branch_name" = "main" ]; then
+          if [ "$BRANCH_NAME" = "main" ]; then
             env_suffix="prod"
             resource_suffix=""
             mongo_database="vyracare_db"
             mongo_parameter_name="vyracare/shared/mongo-prod"
             jwt_parameter_name="vyracare/shared/jwt-signing-prod"
-          elif [ "$branch_name" = "release" ] || [[ "$branch_name" == release/* ]]; then
+          elif [ "$BRANCH_NAME" = "release" ] || [[ "$BRANCH_NAME" == release/* ]]; then
             env_suffix="hml"
             resource_suffix="-hml"
             mongo_database="vyracare_db_hml"
@@ -206,18 +291,26 @@ jobs:
 
           echo "TF_VAR_env_suffix=${env_suffix}" >> $GITHUB_ENV
           echo "RESOURCE_SUFFIX=${resource_suffix}" >> $GITHUB_ENV
-          echo "LAMBDA_FUNCTION_FULL_NAME=${{ inputs['lambda-function-name'] }}${resource_suffix}" >> $GITHUB_ENV
+          echo "LAMBDA_FUNCTION_FULL_NAME=${LAMBDA_FUNCTION_BASE}${resource_suffix}" >> $GITHUB_ENV
           echo "MONGO_DATABASE=${mongo_database}" >> $GITHUB_ENV
           echo "MONGO_PARAMETER_NAME=${mongo_parameter_name}" >> $GITHUB_ENV
           echo "JWT_PARAMETER_NAME=${jwt_parameter_name}" >> $GITHUB_ENV
           echo "TENANCY_INTERNAL_API_KEY_PARAMETER_NAME=vyracare/tenancy/internal-api-key-${env_suffix}" >> $GITHUB_ENV
 
       - name: Export Terraform vars
+        env:
+          LAMBDA_RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
         run: |
-          echo "TF_VAR_lambda_source_dir=${GITHUB_WORKSPACE}/${{ inputs['output-dir'] }}" >> $GITHUB_ENV
+          if [[ "$LAMBDA_RUNTIME_MODE" == "dotnet11-custom-al2023" ]]; then
+            source_dir="$GITHUB_WORKSPACE/dotnet11-release/stage"
+          else
+            source_dir="$GITHUB_WORKSPACE/${{ inputs['output-dir'] }}"
+          fi
+          echo "TF_VAR_lambda_source_dir=$source_dir" >> "$GITHUB_ENV"
           echo "TF_VAR_api_gateway_name=${{ inputs['api-gateway-name'] }}" >> $GITHUB_ENV
           echo "TF_VAR_lambda_function_name=${LAMBDA_FUNCTION_FULL_NAME}" >> $GITHUB_ENV
           echo "TF_VAR_lambda_handler=${{ inputs['lambda-handler'] }}" >> $GITHUB_ENV
+          echo "TF_VAR_lambda_assembly_name=${{ inputs['lambda-assembly-name'] || inputs['lambda-handler'] }}" >> $GITHUB_ENV
           echo "TF_VAR_route_base_path=${{ inputs['route-base-path'] }}" >> $GITHUB_ENV
 
       - name: Export Lambda environment variables
@@ -236,6 +329,7 @@ jobs:
           cors_allowed_origins = os.environ.get("CORS_ALLOWED_ORIGINS", "").strip()
           jwt_issuer = os.environ.get("JWT_ISSUER", "").strip()
           jwt_audience = os.environ.get("JWT_AUDIENCE", "").strip()
+          runtime_mode = os.environ.get("LAMBDA_RUNTIME_MODE", "managed-dotnet10").strip()
 
           finance_pilot_settings = {
             "dev": {
@@ -286,12 +380,16 @@ jobs:
           if jwt_audience:
             variables["JWT_AUDIENCE"] = jwt_audience
 
+          if runtime_mode == "dotnet11-custom-al2023":
+            variables["DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU"] = "67"
+
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
             env_file.write("TF_VAR_lambda_environment_variables<<EOF\n")
             env_file.write(json.dumps(variables))
             env_file.write("\nEOF\n")
           PY
         env:
+          LAMBDA_RUNTIME_MODE: ${{ inputs['lambda-runtime-mode'] }}
           FINANCE_INVOICE_V2_DEV_TENANT: ${{ inputs['finance-invoice-v2-dev-tenant'] }}
           FINANCE_INVOICE_PAUSE_DEV_TENANT: ${{ inputs['finance-invoice-pause-dev-tenant'] }}
           FINANCE_INVOICE_V2_HML_TENANT: ${{ inputs['finance-invoice-v2-hml-tenant'] }}
@@ -303,6 +401,87 @@ jobs:
           CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
           JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
+
+      - name: Package .NET 11 Dev candidate
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        env:
+          BACKEND_REPOSITORY: ${{ inputs['backend-repo'] }}
+          AWS_REGION_NAME: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          LAMBDA_FUNCTION_NAME: ${{ env.LAMBDA_FUNCTION_FULL_NAME }}
+          ZIP_PATH: ${{ github.workspace }}/dotnet11-lambda.zip
+        run: |
+          set -euo pipefail
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          backend_commit=$(git -C backend rev-parse HEAD)
+          python3 infra-repo/infra-generic/dotnet11_release_gate.py package \
+            --zip "$ZIP_PATH" \
+            --repository "$BACKEND_REPOSITORY" \
+            --commit "$backend_commit" \
+            --account-id "$account_id" \
+            --region "$AWS_REGION_NAME" \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --github-env "$GITHUB_ENV"
+          live_version=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION_NAME" --name live --query FunctionVersion --output text)
+          if [[ -z "$live_version" || "$live_version" == "None" ]]; then
+            echo 'The .NET 11 pilot requires an existing live alias to keep Dev traffic pinned.' >&2
+            exit 1
+          fi
+          echo "TF_VAR_lambda_live_alias_version=$live_version" >> "$GITHUB_ENV"
+          pilot_version=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION_NAME" --name dotnet11-pilot --query FunctionVersion --output text 2>/dev/null || true)
+          if [[ "$pilot_version" == "None" ]]; then pilot_version=''; fi
+          echo "DOTNET11_PILOT_PREVIOUS_VERSION=$pilot_version" >> "$GITHUB_ENV"
+
+      - name: Setup Terraform for artifact staging
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' && env.LAMBDA_PACKAGE_SOURCE_MODE == 's3' }}
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.2
+      - name: Stage versioned S3 artifact
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' && env.LAMBDA_PACKAGE_SOURCE_MODE == 's3' }}
+        working-directory: ./infra-repo/${{ inputs['infra-directory'] }}
+        env:
+          ARTIFACT_BUCKET: ${{ env.TF_VAR_lambda_artifact_bucket_name }}
+          ARTIFACT_KEY: ${{ env.TF_VAR_lambda_s3_key }}
+          PACKAGE_ZIP: ${{ env.TF_VAR_lambda_package_zip }}
+          PACKAGE_SHA256: ${{ env.TF_VAR_lambda_package_sha256 }}
+        run: |
+          set -euo pipefail
+          terraform init -input=false
+          export TF_VAR_lambda_runtime_mode='managed-dotnet10'
+          export TF_VAR_lambda_s3_key=''
+          export TF_VAR_lambda_s3_object_version=''
+          if aws s3api head-bucket --bucket "$ARTIFACT_BUCKET" >/dev/null 2>&1; then
+            terraform import -input=false 'aws_s3_bucket.dotnet11_artifacts[0]' "$ARTIFACT_BUCKET" || true
+          fi
+          terraform apply -input=false -auto-approve \
+            -target='aws_s3_bucket.dotnet11_artifacts[0]' \
+            -target='aws_s3_bucket_versioning.dotnet11_artifacts[0]' \
+            -target='aws_s3_bucket_server_side_encryption_configuration.dotnet11_artifacts[0]' \
+            -target='aws_s3_bucket_public_access_block.dotnet11_artifacts[0]' \
+            -target='aws_s3_bucket_policy.dotnet11_artifacts[0]' \
+            -target='aws_s3_bucket_lifecycle_configuration.dotnet11_artifacts[0]'
+          put_result=$(aws s3api put-object \
+            --bucket "$ARTIFACT_BUCKET" \
+            --key "$ARTIFACT_KEY" \
+            --body "$PACKAGE_ZIP" \
+            --checksum-algorithm SHA256 \
+            --checksum-sha256 "$PACKAGE_SHA256" \
+            --server-side-encryption AES256)
+          version_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("VersionId", ""))' <<< "$put_result")
+          if [[ -z "$version_id" || "$version_id" == "null" ]]; then
+            echo 'S3 did not return an immutable object version; refusing to deploy.' >&2
+            exit 1
+          fi
+          head_result=$(aws s3api head-object --bucket "$ARTIFACT_BUCKET" --key "$ARTIFACT_KEY" --version-id "$version_id")
+          python3 - "$head_result" "$PACKAGE_SHA256" <<'PY'
+          import json, sys
+          result = json.loads(sys.argv[1])
+          expected = sys.argv[2]
+          if result.get("ChecksumSHA256") != expected or result.get("ServerSideEncryption") != "AES256":
+              raise SystemExit("Uploaded S3 artifact checksum/encryption verification failed")
+          PY
+          echo "TF_VAR_lambda_s3_key=$ARTIFACT_KEY" >> "$GITHUB_ENV"
+          echo "TF_VAR_lambda_s3_object_version=$version_id" >> "$GITHUB_ENV"
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -375,6 +554,10 @@ jobs:
             if aws lambda get-alias --function-name "$lambda_name" --name "live" >/dev/null 2>&1; then
               import_if_missing aws_lambda_alias.backend_api_live "$lambda_name/live"
             fi
+
+            if aws lambda get-alias --function-name "$lambda_name" --name "dotnet11-pilot" >/dev/null 2>&1; then
+              import_if_missing aws_lambda_alias.backend_api_dotnet11_pilot "$lambda_name/dotnet11-pilot"
+            fi
           fi
 
           log_group_name="/aws/lambda/${lambda_name}"
@@ -419,7 +602,40 @@ jobs:
         working-directory: ./infra-repo/${{ inputs['infra-directory'] }}
         run: terraform apply -auto-approve tfplan
 
+      - name: Smoke .NET 11 candidate and restore isolated alias on failure
+        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        env:
+          FUNCTION_NAME: ${{ env.LAMBDA_FUNCTION_FULL_NAME }}
+          PREVIOUS_PILOT_VERSION: ${{ env.DOTNET11_PILOT_PREVIOUS_VERSION }}
+        run: |
+          set -euo pipefail
+          event_file=$(mktemp)
+          response_file=$(mktemp)
+          trap 'rm -f "$event_file" "$response_file"' EXIT
+          cat > "$event_file" <<'JSON'
+          {"version":"2.0","routeKey":"GET /health","rawPath":"/health","rawQueryString":"","headers":{"accept":"application/json"},"requestContext":{"http":{"method":"GET","path":"/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"vyracare-dotnet11-candidate-smoke"},"stage":"$default","requestId":"synthetic-dotnet11-health"},"isBase64Encoded":false}
+          JSON
+          if aws lambda invoke --function-name "$FUNCTION_NAME" --qualifier dotnet11-pilot \
+              --cli-binary-format raw-in-base64-out --payload "fileb://$event_file" "$response_file" >/dev/null; then
+            status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("statusCode", ""))' "$response_file")
+            if [[ "$status" == "200" ]]; then
+              echo "DOTNET11_PILOT_SMOKE_STATUS=200" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "Candidate health route returned status $status." >&2
+          else
+            echo 'Candidate Lambda invocation failed.' >&2
+          fi
+          if [[ -n "$PREVIOUS_PILOT_VERSION" ]]; then
+            aws lambda update-alias --function-name "$FUNCTION_NAME" --name dotnet11-pilot --function-version "$PREVIOUS_PILOT_VERSION" >/dev/null
+          else
+            aws lambda delete-alias --function-name "$FUNCTION_NAME" --name dotnet11-pilot >/dev/null 2>&1 || true
+          fi
+          echo 'Candidate alias was restored; the live alias remained pinned to the prior version.' >&2
+          exit 1
+
       - name: Publish Lambda version and update live alias
+        if: ${{ inputs['lambda-runtime-mode'] != 'dotnet11-custom-al2023' }}
         shell: bash
         run: |
           set -euo pipefail
