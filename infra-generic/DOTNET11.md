@@ -1,13 +1,11 @@
-# Preparação do runtime .NET 11
+# Preparação e validação do runtime .NET 11
 
-O modo padrão `managed-dotnet10` preserva o runtime atual. O modo explícito `dotnet11-custom-al2023` seleciona `provided.al2023` e exige o bootstrap, três arquivos ICU 67 app-local e `DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67`.
+As seis APIs publicadas continuam no runtime gerenciado .NET 10. O caminho experimental existente em `infra-generic` ainda configura o recurso `backend_api` da API chamadora; portanto, ele não é o piloto isolado.
 
-O modo customizado também exige um nome de assembly seguro no handler, os arquivos `.dll`, `.deps.json` e `.runtimeconfig.json` da aplicação e as bibliotecas `libcoreclr.so`, `libhostfxr.so` e `libhostpolicy.so` no diretório de publicação.
+O root `infra-dotnet11-pilot` define uma função separada `vyracare-dotnet11-pilot-dev` e alias `dotnet11-pilot`, com `enable_pilot=false` por padrão. Os testes Terraform verificam o modo desligado, o plano sintético da função dedicada e a rejeição de inputs incompletos. Ele não aponta a API Gateway, não altera alias `live` e não foi aplicado.
 
-As verificações de Terraform conferem apenas presença de arquivos e configuração. Não comprovam o conteúdo, a arquitetura, a permissão executável, a proveniência ou a segurança do pacote. O CI/CD atual ainda não gera nem valida um pacote de entrega .NET 11, nem seleciona este modo. Não aplicar a mudança de runtime nos ambientes até adaptar e validar empacotamento, atualização de segurança, observabilidade, rollback e testes integrados.
+O workflow `ci-dotnet11-synthetic.yml` é um fluxo `workflow_call` de empacotamento e smoke local com configuração sintética. Ele não publica na AWS. O verificador `validate_dotnet11_publish.py` confere estrutura do pacote, tamanho, symlinks, ELF Linux x86-64, bootstrap e frameworks .NET 11. O montador sintético sobrescreve `appsettings` com valores sintéticos; esses checks não provam que um pacote real não contém credenciais.
 
-O verificador experimental `validate_dotnet11_publish.py DIRETORIO ASSEMBLY` acrescenta uma checagem estrutural da pasta, recusando links e arquivos especiais e limitando o tamanho total, além de conferir nomes, cabeçalhos ELF x86-64, runtimeconfig e permissão de execução no Linux. Ele não valida todo o conteúdo, autenticidade, vulnerabilidades ou a execução e ainda não está integrado ao CD.
+Antes de habilitar o root isolado, ainda faltam inputs externos que não devem ser inventados: bucket privado/versionado de artefatos, chave/versão imutável e digest produzidos pelo estágio, três SSM SecureString ARNs dedicados, KMS key ARNs correspondentes, ARN do provedor GitHub OIDC e backend remoto/locking de Terraform. A integração no aplicativo requer os nomes de parâmetro que o bootstrapper de Tenancy já suporta. Não houve upload, criação de função, mudança IAM real, smoke em AWS ou piloto no Lambda gerenciado/custom.
 
-O montador experimental `stage_dotnet11_synthetic.py PUBLISH ICU_DIR NOVA_PASTA ASSEMBLY` prepara uma pasta apenas para testes sintéticos e a submete ao verificador. Ele substitui os arquivos appsettings por uma configuração sintética, mas não garante ausência de segredos em outros arquivos. Não é um empacotador de produção e não está integrado ao CD.
-
-`terraform test` usa provedores simulados e arquivos sintéticos, que não são executáveis ou bibliotecas reais. Nenhum recurso AWS é criado pelos testes.
+Os testes com provedores simulados validam somente configuração Terraform. Nenhum recurso AWS foi criado ou alterado.

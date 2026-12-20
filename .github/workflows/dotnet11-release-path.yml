@@ -1,0 +1,73 @@
+name: .NET 11 Custom Runtime Release Path
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/cd-generic-dot-net.yml"
+      - ".github/workflows/dotnet11-release-path.yml"
+      - "infra-generic/**"
+      - "infra-dotnet11-pilot/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - ".github/workflows/cd-generic-dot-net.yml"
+      - ".github/workflows/dotnet11-release-path.yml"
+      - "infra-generic/**"
+      - "infra-dotnet11-pilot/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-dotnet11-release-path:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.2
+
+      - name: Check existing Terraform formatting
+        working-directory: infra-generic
+        run: terraform fmt -check -recursive
+
+      - name: Check isolated pilot Terraform formatting
+        working-directory: infra-dotnet11-pilot
+        run: terraform fmt -check -recursive
+
+      - name: Initialize existing Terraform without backend
+        working-directory: infra-generic
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate existing Terraform
+        working-directory: infra-generic
+        run: terraform validate -no-color
+
+      - name: Test existing Terraform with mocked AWS provider
+        working-directory: infra-generic
+        run: terraform test -no-color
+
+      - name: Initialize isolated pilot without backend
+        working-directory: infra-dotnet11-pilot
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate isolated pilot
+        working-directory: infra-dotnet11-pilot
+        run: terraform validate -no-color
+
+      - name: Test isolated pilot with mocked AWS provider
+        working-directory: infra-dotnet11-pilot
+        run: terraform test -no-color
+
+      - name: Test static pilot isolation and rollback gates
+        working-directory: infra-dotnet11-pilot
+        run: python -m unittest -v test_pilot_safety
+
+      - name: Test existing package and release workflow gates
+        working-directory: infra-generic
+        run: python -m unittest -v test_dotnet11_release_gate test_stage_dotnet11_lambda test_validate_dotnet11_publish test_dotnet11_cd_workflow

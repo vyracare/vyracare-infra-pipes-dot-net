@@ -1,0 +1,50 @@
+﻿name: Managed .NET 10 runtime guard
+on:
+  push:
+    branches: [fix/guard-managed-dotnet10, fix/guard-runtime-integration-test]
+  pull_request:
+    paths:
+      - 'infra-generic/validate_managed_dotnet10.py'
+      - 'infra-generic/test_validate_managed_dotnet10.py'
+      - 'infra-generic/validate_lambda_zip_preflight.py'
+      - 'infra-generic/test_validate_lambda_zip_preflight.py'
+      - '.github/workflows/cd-auth-dot-net.yml'
+      - '.github/workflows/cd-generic-dot-net.yml'
+      - '.github/workflows/managed-dotnet10-guard.yml'
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify runtime compatibility and ZIP preflight gates
+        run: |
+          python3 -B -m unittest discover -s infra-generic -p 'test_validate_managed_dotnet10.py'
+          python3 -B -m unittest discover -s infra-generic -p 'test_validate_lambda_zip_preflight.py'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+      - name: Verify actual published framework configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          dotnet new web -f net10.0 -o "$work/app10" --no-restore
+          dotnet new web -f net11.0 -o "$work/app11" --no-restore
+          dotnet publish "$work/app10" -c Release --self-contained false -o "$work/publish10"
+          dotnet publish "$work/app11" -c Release --self-contained false -o "$work/publish11"
+          python3 infra-generic/validate_managed_dotnet10.py "$work/publish10"
+          if python3 infra-generic/validate_managed_dotnet10.py "$work/publish11"; then
+            echo 'ERROR: managed dotnet10 guard accepted net11.0' >&2
+            exit 1
+          fi
+          dotnet publish "$work/app10" -c Release -r linux-x64 --self-contained true -o "$work/selfcontained10"
+          if python3 infra-generic/validate_managed_dotnet10.py "$work/selfcontained10"; then
+            echo 'ERROR: managed dotnet10 guard accepted self-contained output' >&2
+            exit 1
+          fi
+          echo 'Validated: net10 framework-dependent accepted; net11 and self-contained rejected.'

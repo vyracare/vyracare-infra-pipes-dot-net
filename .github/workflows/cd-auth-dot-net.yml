@@ -106,6 +106,20 @@ jobs:
           mkdir -p "${{ inputs['output-dir'] }}"
           dotnet publish "backend/${{ inputs['project-path'] }}" -c Release -r linux-x64 --self-contained false -o "${{ inputs['output-dir'] }}"
 
+      - name: Checkout runtime compatibility guard
+        uses: actions/checkout@v4
+        with:
+          repository: vyracare/vyracare-infra-pipes-dot-net
+          ref: main
+          token: ${{ secrets.PAT_TOKEN }}
+          path: runtime-guard
+          persist-credentials: false
+
+      - name: Verify managed Lambda runtime compatibility
+        env:
+          PUBLISH_OUTPUT: ${{ inputs['output-dir'] }}
+        run: python3 runtime-guard/infra-generic/validate_managed_dotnet10.py "$PUBLISH_OUTPUT"
+
       - name: Resolve deployment context
         shell: bash
         run: |
@@ -280,6 +294,7 @@ jobs:
               import_if_missing aws_apigatewayv2_authorizer.jwt "$api_id/$authorizer_id"
             fi
 
+            import_route_if_exists aws_apigatewayv2_route.health "GET /health"
             import_route_if_exists aws_apigatewayv2_route.auth_login "POST /api/auth/login"
             import_route_if_exists aws_apigatewayv2_route.auth_register "POST /api/auth/register"
             import_route_if_exists 'aws_apigatewayv2_route.auth_me["GET /api/auth/me"]' "GET /api/auth/me"
@@ -294,7 +309,9 @@ jobs:
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_search[0]' "GET /api/auth/employees"
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_create[0]' "POST /api/auth/employees"
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_detail[0]' "GET /api/auth/employees/{id}"
+              import_route_if_exists 'aws_apigatewayv2_route.auth_employees_delete[0]' "DELETE /api/auth/employees/{id}"
               import_route_if_exists 'aws_apigatewayv2_route.auth_employees_update[0]' "PUT /api/auth/employees/{id}"
+              import_route_if_exists 'aws_apigatewayv2_route.auth_employees_status[0]' "PATCH /api/auth/employees/{id}/status"
             fi
             import_route_if_exists aws_apigatewayv2_route.swagger_root "ANY /swagger"
             import_route_if_exists aws_apigatewayv2_route.swagger_proxy "ANY /swagger/{proxy+}"
