@@ -219,7 +219,7 @@ resource "aws_lambda_function" "backend_api" {
       condition = local.dotnet11_custom ? (local.lambda_uses_s3 ? (
         trimspace(var.lambda_artifact_bucket_name) != "" && trimspace(var.lambda_s3_object_version) != "" &&
         can(regex("^[A-Za-z0-9+/]{43}=$", var.lambda_package_sha256))
-      ) : (
+        ) : (
         trimspace(var.lambda_package_zip) != "" && fileexists(var.lambda_package_zip) &&
         can(regex("^[A-Za-z0-9+/]{43}=$", var.lambda_package_sha256))
       )) : true
