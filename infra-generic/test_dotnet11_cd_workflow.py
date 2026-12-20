@@ -15,6 +15,10 @@ class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
         self.assertIn("The .NET 11 custom runtime can only run from develop.", self.workflow)
         self.assertIn("role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}", self.workflow)
 
+    def test_only_opt_in_callers_must_grant_oidc_permission(self):
+        self.assertNotIn("permissions:\n  contents: read\n  id-token: write", self.workflow)
+        self.assertIn("role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}", self.workflow)
+
     def test_dev_target_preflight_runs_before_oidc_assume_role(self):
         preflight = self.workflow.index("dotnet11_release_gate.py resolve")
         assume_role = self.workflow.index("Configure Dev AWS credentials through OIDC")

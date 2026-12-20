@@ -93,10 +93,6 @@ on:
       JWT_ISSUER: { required: false }
       JWT_AUDIENCE: { required: false }
 
-permissions:
-  contents: read
-  id-token: write
-
 jobs:
   deploy-terraform:
     runs-on: ubuntu-latest
