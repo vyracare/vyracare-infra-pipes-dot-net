@@ -30,7 +30,7 @@ variables {
   route_base_path      = "api/test"
   lambda_source_dir    = "tests/fixtures/dotnet11"
   env_suffix           = "dev"
-  cors_allow_origins    = ["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"]
+  cors_allow_origins   = ["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"]
 }
 
 run "managed_runtime_default_is_preserved" {
