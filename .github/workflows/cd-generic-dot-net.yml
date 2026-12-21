@@ -102,6 +102,12 @@ jobs:
       TF_VAR_cors_allow_origins: ${{ inputs['cors-allow-origins'] }}
 
     steps:
+      - name: Block unisolated .NET 11 runtime in generic CD
+        if: inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023'
+        shell: bash
+        run: |
+          echo "::error::.NET 11 is blocked in the generic CD workflow: this Terraform root updates the caller-selected backend_api and does not use the isolated infra-dotnet11-pilot root. A dedicated pilot workflow is still required."
+          exit 1
       - name: Resolve checkout ref
         id: resolve_checkout_ref
         uses: actions/github-script@v7

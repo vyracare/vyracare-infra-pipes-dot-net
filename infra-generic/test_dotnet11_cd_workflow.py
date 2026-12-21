@@ -10,6 +10,13 @@ class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
+    def test_unisolated_custom_runtime_is_blocked_before_checkout_or_aws_credentials(self):
+        blocker = self.workflow.index("Block unisolated .NET 11 runtime in generic CD")
+        checkout = self.workflow.index("Resolve checkout ref")
+        assume_role = self.workflow.index("Configure Dev AWS credentials through OIDC")
+        self.assertLess(blocker, checkout)
+        self.assertLess(blocker, assume_role)
+        self.assertIn("does not use the isolated infra-dotnet11-pilot root", self.workflow)
     def test_custom_runtime_is_development_only_and_managed_default_remains(self):
         self.assertIn("default: managed-dotnet10", self.workflow)
         self.assertIn("The .NET 11 custom runtime can only run from develop.", self.workflow)
