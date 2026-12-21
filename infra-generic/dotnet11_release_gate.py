@@ -123,7 +123,7 @@ def artifact_key(repository: str, commit: str, package_sha256_hex: str) -> str:
 def write_github_env(path: Path, values: dict[str, str | int | bool]) -> None:
     with path.open("a", encoding="utf-8", newline="\n") as stream:
         for key, value in values.items():
-            if not re.fullmatch(r"[A-Z0-9_]+", key) or "\n" in str(value) or "\r" in str(value):
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or "\n" in str(value) or "\r" in str(value):
                 raise ValueError("Unsafe GitHub Actions environment value")
             stream.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
 
