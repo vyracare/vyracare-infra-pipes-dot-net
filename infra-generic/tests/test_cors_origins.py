@@ -4,13 +4,12 @@ from resolve_cors_origins import resolve_origins
 
 
 class ResolveCorsOriginsTests(unittest.TestCase):
-    def test_dev_has_dev_web_local_web_and_both_mobile_origins(self):
+    def test_dev_has_dev_web_local_web_and_native_origins(self):
         self.assertEqual(
             resolve_origins("dev"),
             [
                 "https://dnhcnj7sdnfel.cloudfront.net",
                 "https://localhost",
-                "capacitor://localhost",
                 "http://localhost:4200",
             ],
         )
@@ -21,7 +20,6 @@ class ResolveCorsOriginsTests(unittest.TestCase):
             [
                 "https://d2ukbrzje889m2.cloudfront.net",
                 "https://localhost",
-                "capacitor://localhost",
             ],
         )
 
@@ -31,7 +29,6 @@ class ResolveCorsOriginsTests(unittest.TestCase):
             [
                 "https://d13ugmrrfi5a31.cloudfront.net",
                 "https://localhost",
-                "capacitor://localhost",
             ],
         )
 
