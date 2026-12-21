@@ -33,6 +33,7 @@ class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
         self.assertIn("LAMBDA_FUNCTION_BASE: ${{ inputs['lambda-function-name'] }}", self.workflow)
 
     def test_large_package_is_versioned_and_checksum_checked_in_s3(self):
+        self.assertIn('--workspace "$GITHUB_WORKSPACE"', self.workflow)
         self.assertIn("Stage versioned S3 artifact", self.workflow)
         self.assertIn("--checksum-algorithm SHA256", self.workflow)
         self.assertIn("--checksum-sha256", self.workflow)

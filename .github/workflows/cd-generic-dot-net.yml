@@ -429,6 +429,7 @@ jobs:
           backend_commit=$(git -C backend rev-parse HEAD)
           python3 infra-repo/infra-generic/dotnet11_release_gate.py package \
             --zip "$ZIP_PATH" \
+            --workspace "$GITHUB_WORKSPACE" \
             --repository "$BACKEND_REPOSITORY" \
             --commit "$backend_commit" \
             --account-id "$account_id" \

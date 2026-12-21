@@ -66,14 +66,62 @@ class GitHubEnvironmentTests(unittest.TestCase):
                 info.external_attr = 0o100755 << 16
                 archive.writestr(info, b"x" * (subject.UNCOMPRESSED_LIMIT + 1))
             with self.assertRaisesRegex(ValueError, "250 MiB"):
-                subject.inspect_package(path)
+                subject.inspect_package(path, Path(temp))
 
             with zipfile.ZipFile(path, "w") as archive:
                 info = zipfile.ZipInfo("../bootstrap")
                 info.external_attr = 0o100755 << 16
                 archive.writestr(info, b"x")
             with self.assertRaisesRegex(ValueError, "unsafe path"):
-                subject.inspect_package(path)
+                subject.inspect_package(path, Path(temp))
+
+    def test_package_symlink_is_rejected_before_resolution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / 'actual.zip'
+            with zipfile.ZipFile(target, 'w') as archive:
+                info = zipfile.ZipInfo('bootstrap')
+                info.external_attr = 0o100755 << 16
+                archive.writestr(info, b'fixture')
+            link = root / 'linked.zip'
+            try:
+                link.symlink_to(target)
+            except OSError as error:
+                if getattr(error, 'winerror', None) == 1314:
+                    self.skipTest('Creating symlinks requires Windows developer mode or permission')
+                raise
+            with self.assertRaisesRegex(ValueError, 'regular file'):
+                subject.inspect_package(link, root)
+
+    def test_parent_symlink_cannot_escape_workspace(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace = root / 'workspace'
+            outside = root / 'outside'
+            workspace.mkdir()
+            outside.mkdir()
+            target = outside / 'actual.zip'
+            with zipfile.ZipFile(target, 'w') as archive:
+                info = zipfile.ZipInfo('bootstrap')
+                info.external_attr = 0o100755 << 16
+                archive.writestr(info, b'fixture')
+            link = workspace / 'linked-dir'
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError as error:
+                if getattr(error, 'winerror', None) == 1314:
+                    self.skipTest('Creating symlinks requires Windows developer mode or permission')
+                raise
+            with self.assertRaisesRegex(ValueError, 'inside the workspace'):
+                subject.inspect_package(link / target.name, workspace)
+            internal = workspace / 'internal'
+            internal.mkdir()
+            internal_target = internal / 'actual.zip'
+            internal_target.write_bytes(target.read_bytes())
+            internal_link = workspace / 'internal-link'
+            internal_link.symlink_to(internal, target_is_directory=True)
+            result = subject.inspect_package(internal_link / internal_target.name, workspace)
+            self.assertGreater(result['archive_bytes'], 0)
 
     def test_s3_bucket_and_key_are_bound_to_dev_target_and_digest(self):
         bucket = subject.artifact_bucket_name("123456789012", "us-east-1", "vyracare-api-finance-dev")
