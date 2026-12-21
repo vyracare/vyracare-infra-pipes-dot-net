@@ -13,7 +13,7 @@ class RollbackAliasBehaviorTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = pathlib.Path(self.temp.name)
         stub = root / 'aws'
-        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$AWS_TEST_CAPTURE"\n', encoding='utf-8')
+        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$AWS_TEST_CAPTURE"\nexit "${AWS_TEST_EXIT:-0}"\n', encoding='utf-8')
         stub.chmod(0o755)
         self.capture = root / 'arguments'
         self.env = dict(os.environ, PATH=f'{root}{os.pathsep}{os.environ["PATH"]}',
@@ -44,6 +44,14 @@ class RollbackAliasBehaviorTests(unittest.TestCase):
                 result = self.run_script(*args)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(self.capture.exists())
+
+    def test_aws_failure_is_propagated_for_update_and_delete(self):
+        self.env['AWS_TEST_EXIT'] = '17'
+        for args in (('42',), ()):
+            with self.subTest(args=args):
+                result = self.run_script(*args)
+                self.assertEqual(result.returncode, 17)
+                self.assertTrue(self.capture.exists())
 
 
 if __name__ == '__main__':
