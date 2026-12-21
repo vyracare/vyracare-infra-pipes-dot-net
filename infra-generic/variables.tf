@@ -9,9 +9,14 @@ variable "env_suffix" {
 }
 
 variable "cors_allow_origins" {
-  description = "Allowed origins for API Gateway CORS"
+  description = "Explicit allowed origins for API Gateway CORS"
   type        = list(string)
-  default     = ["*"]
+  default     = []
+
+  validation {
+    condition     = length(var.cors_allow_origins) > 0 && !contains(var.cors_allow_origins, "*")
+    error_message = "At least one explicit CORS origin is required; wildcard origins are not allowed."
+  }
 }
 
 variable "cors_extra_allow_headers" {

@@ -53,9 +53,9 @@ on:
         default: '[]'
         type: string
       cors-allow-origins:
-        description: "JSON array of allowed API Gateway CORS origins"
+        description: "Deprecated legacy input. CORS origins are selected from the deployment environment."
         required: false
-        default: '["*"]'
+        default: ''
         type: string
       finance-invoice-v2-dev-tenant:
         description: "Tenant isolado para o piloto de recebimentos V2 em dev"
@@ -99,7 +99,7 @@ jobs:
     env:
       AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
       TF_VAR_cors_extra_allow_headers: ${{ inputs['cors-extra-allow-headers'] }}
-      TF_VAR_cors_allow_origins: ${{ inputs['cors-allow-origins'] }}
+      LEGACY_CORS_ALLOW_ORIGINS: ${{ inputs['cors-allow-origins'] }}
 
     steps:
       - name: Block unisolated .NET 11 runtime in generic CD
@@ -298,7 +298,12 @@ jobs:
             jwt_parameter_name="vyracare/shared/jwt-signing-dev"
           fi
 
-          echo "TF_VAR_env_suffix=${env_suffix}" >> $GITHUB_ENV
+          cors_allow_origins="$(python3 runtime-guard/infra-generic/resolve_cors_origins.py "$env_suffix")"
+          if [ -n "$LEGACY_CORS_ALLOW_ORIGINS" ]; then
+            echo "::warning::Ignoring deprecated cors-allow-origins input; the deployment environment selects the CORS allowlist."
+          fi
+          echo "TF_VAR_cors_allow_origins=$cors_allow_origins" >> "$GITHUB_ENV"
+          echo "TF_VAR_env_suffix=${env_suffix}" >> "$GITHUB_ENV"
           echo "RESOURCE_SUFFIX=${resource_suffix}" >> $GITHUB_ENV
           echo "LAMBDA_FUNCTION_FULL_NAME=${LAMBDA_FUNCTION_BASE}${resource_suffix}" >> $GITHUB_ENV
           echo "MONGO_DATABASE=${mongo_database}" >> $GITHUB_ENV

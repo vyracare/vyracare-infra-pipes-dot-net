@@ -82,6 +82,15 @@ jobs:
           token: ${{ secrets.PAT_TOKEN }}
           path: infra-repo
 
+      - name: Checkout CORS origin policy
+        uses: actions/checkout@v4
+        with:
+          repository: vyracare/vyracare-infra-pipes-dot-net
+          ref: main
+          token: ${{ secrets.PAT_TOKEN }}
+          path: cors-policy
+          persist-credentials: false
+
       - name: Checkout Backend at ref
         uses: actions/checkout@v4
         with:
@@ -146,6 +155,9 @@ jobs:
             mongo_parameter_name="vyracare/shared/mongo-dev"
             jwt_parameter_name="vyracare/shared/jwt-signing-dev"
           fi
+
+          cors_allow_origins="$(python3 cors-policy/infra-generic/resolve_cors_origins.py "$env_suffix")"
+          echo "TF_VAR_cors_allow_origins=$cors_allow_origins" >> "$GITHUB_ENV"
 
           tenancy_api_name="vyracare-api-tenancy${resource_suffix}"
           tenancy_api_base_url=$(aws apigatewayv2 get-apis \

@@ -7,6 +7,7 @@ variables {
   lambda_handler       = "Synthetic"
   route_base_path      = "api/synthetic"
   lambda_source_dir    = "tests/cors-fixture"
+  cors_allow_origins   = ["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"]
 }
 
 run "default_keeps_existing_headers_only" {
@@ -37,12 +38,24 @@ run "explicit_origins_are_applied_to_gateway" {
   }
 }
 
-run "default_preserves_wildcard" {
+run "configured_dev_origins_are_explicit" {
   command = plan
   assert {
-    condition     = toset(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_origins) == toset(["*"])
-    error_message = "Existing callers must retain the default CORS origin until explicitly configured."
+    condition = (
+      toset(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_origins) ==
+      toset(["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"])
+      && !contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_origins, "*")
+    )
+    error_message = "Dev CORS must use only the explicit web, local development and Capacitor origins."
   }
+}
+
+run "rejects_wildcard_origin" {
+  command = plan
+  variables {
+    cors_allow_origins = ["*"]
+  }
+  expect_failures = [var.cors_allow_origins]
 }
 
 run "explicitly_allows_idempotency" {
