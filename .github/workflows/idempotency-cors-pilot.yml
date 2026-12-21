@@ -1,7 +1,7 @@
 name: Validate idempotency CORS (no deployment)
 on:
   push:
-    branches: [experiment/finance-idempotency-cors, experiment/api-gateway-cors-origin]
+    branches: [experiment/finance-idempotency-cors, experiment/api-gateway-cors-origin, codex/cors-origins-by-environment-20261221]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,3 +23,4 @@ jobs:
       - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate -no-color
       - run: terraform test -no-color
+      - run: python3 -m unittest discover -s tests -p 'test_cors_origins.py'
