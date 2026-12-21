@@ -1,0 +1,92 @@
+name: Deploy one managed .NET API to Dev or HML
+
+on:
+  workflow_dispatch:
+    inputs:
+      api:
+        description: API to deploy
+        required: true
+        type: choice
+        options:
+          - appointments
+          - authentication
+          - client
+          - finance
+          - proceedings
+          - tenancy
+      target_environment:
+        description: Target environment; production is intentionally excluded
+        required: true
+        type: choice
+        options:
+          - dev
+          - hml
+      source_ref:
+        description: Use develop for Dev or an existing release/vYYYY.MM.DD.N branch for HML
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: managed-api-${{ inputs.api }}-${{ inputs.target_environment }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate environment and source branch pairing
+        shell: bash
+        env:
+          API: ${{ inputs.api }}
+          TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          case "$API" in
+            appointments|authentication|client|finance|proceedings|tenancy) ;;
+            *) echo "Unsupported API selection." >&2; exit 1 ;;
+          esac
+          if [ "$TARGET_ENVIRONMENT" = "dev" ] && [ "$SOURCE_REF" = "develop" ]; then
+            echo "Validated Dev deployment from develop."
+            exit 0
+          fi
+          if [ "$TARGET_ENVIRONMENT" = "hml" ] && [[ "$SOURCE_REF" =~ ^release/v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]]; then
+            echo "Validated HML deployment from a versioned release branch."
+            exit 0
+          fi
+          echo "Invalid pairing. Dev requires source_ref=develop; HML requires source_ref=release/vYYYY.MM.DD.N. Production is not available here." >&2
+          exit 1
+
+  deploy-authentication:
+    if: inputs.api == 'authentication'
+    needs: validate
+    timeout-minutes: 90
+    uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-auth-dot-net.yml@main
+    with:
+      branch-name: ${{ inputs.source_ref }}
+      backend-repo: vyracare/vyracare-api-authentication
+      project-path: Vyracare.Auth.csproj
+      output-dir: backend-publish
+    secrets: inherit
+
+  deploy-generic-api:
+    if: inputs.api != 'authentication'
+    needs: validate
+    timeout-minutes: 90
+    uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-generic-dot-net.yml@main
+    with:
+      branch-name: ${{ inputs.source_ref }}
+      backend-repo: ${{ format('vyracare/vyracare-api-{0}', inputs.api) }}
+      project-path: ${{ inputs.api == 'appointments' && 'Vyracare.Api.Appointments.csproj' || inputs.api == 'client' && 'Vyracare.Api.Client.csproj' || inputs.api == 'finance' && 'Vyracare.Api.Finance.csproj' || inputs.api == 'proceedings' && 'Vyracare.Api.Proceedings.csproj' || 'Vyracare.Tenancy.csproj' }}
+      output-dir: backend-publish
+      api-gateway-name: ${{ format('vyracare-api-{0}', inputs.api) }}
+      lambda-function-name: ${{ format('vyracare-api-{0}', inputs.api) }}
+      lambda-handler: ${{ inputs.api == 'appointments' && 'Vyracare.Api.Appointments' || inputs.api == 'client' && 'Vyracare.Api.Client' || inputs.api == 'finance' && 'Vyracare.Api.Finance' || inputs.api == 'proceedings' && 'Vyracare.Api.Proceedings' || 'Vyracare.Tenancy' }}
+      route-base-path: ${{ format('api/{0}', inputs.api) }}
+      cors-extra-allow-headers: ${{ inputs.api == 'finance' && '["idempotency-key","x-invoice-client-version"]' || '[]' }}
+    secrets: inherit
