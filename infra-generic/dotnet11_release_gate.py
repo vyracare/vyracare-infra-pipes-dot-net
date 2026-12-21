@@ -68,10 +68,15 @@ def source_mode_for_size(archive_bytes: int) -> str:
     return "s3" if archive_bytes > DIRECT_UPLOAD_LIMIT else "filename"
 
 
-def inspect_package(package: Path) -> dict[str, int | str]:
+def inspect_package(package: Path, workspace: Path) -> dict[str, int | str]:
     if package.is_symlink():
         raise ValueError("Lambda ZIP must be a regular file")
+    workspace = workspace.resolve(strict=True)
+    if not workspace.is_dir():
+        raise ValueError("Workspace must be a directory")
     package = package.resolve(strict=True)
+    if not package.is_relative_to(workspace):
+        raise ValueError("Lambda ZIP must remain inside the workspace")
     if not package.is_file():
         raise ValueError("Lambda ZIP must be a regular file")
     archive_bytes = package.stat().st_size
@@ -142,6 +147,7 @@ def main() -> None:
 
     package = subparsers.add_parser("package")
     package.add_argument("--zip", type=Path, required=True)
+    package.add_argument("--workspace", type=Path, required=True)
     package.add_argument("--repository", required=True)
     package.add_argument("--commit", required=True)
     package.add_argument("--account-id", required=True)
@@ -163,7 +169,7 @@ def main() -> None:
         })
         print(json.dumps(result, sort_keys=True))
     else:
-        result = inspect_package(args.zip)
+        result = inspect_package(args.zip, args.workspace)
         values: dict[str, str | int | bool] = {
             "LAMBDA_PACKAGE_SOURCE_MODE": result["source_mode"],
             "LAMBDA_PACKAGE_ARCHIVE_BYTES": result["archive_bytes"],
