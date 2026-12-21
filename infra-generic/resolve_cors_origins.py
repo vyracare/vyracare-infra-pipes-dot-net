@@ -8,18 +8,15 @@ ORIGINS_BY_ENVIRONMENT = {
     "dev": [
         "https://dnhcnj7sdnfel.cloudfront.net",
         "https://localhost",
-        "capacitor://localhost",
         "http://localhost:4200",
     ],
     "hml": [
         "https://d2ukbrzje889m2.cloudfront.net",
         "https://localhost",
-        "capacitor://localhost",
     ],
     "prod": [
         "https://d13ugmrrfi5a31.cloudfront.net",
         "https://localhost",
-        "capacitor://localhost",
     ],
 }
 
