@@ -66,7 +66,7 @@ jobs:
 
       - name: Test static pilot isolation and rollback gates
         working-directory: infra-dotnet11-pilot
-        run: python -m unittest -v test_pilot_safety
+        run: python -m unittest -v test_pilot_safety test_rollback_alias_behavior
 
       - name: Test existing package and release workflow gates
         working-directory: infra-generic
