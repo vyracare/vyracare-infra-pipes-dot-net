@@ -65,7 +65,6 @@ jobs:
   deploy-authentication:
     if: inputs.api == 'authentication'
     needs: validate
-    timeout-minutes: 90
     uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-auth-dot-net.yml@main
     with:
       branch-name: ${{ inputs.source_ref }}
@@ -77,7 +76,6 @@ jobs:
   deploy-generic-api:
     if: inputs.api != 'authentication'
     needs: validate
-    timeout-minutes: 90
     uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-generic-dot-net.yml@main
     with:
       branch-name: ${{ inputs.source_ref }}
