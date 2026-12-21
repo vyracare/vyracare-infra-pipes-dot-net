@@ -7,7 +7,7 @@ variables {
   lambda_handler       = "Synthetic"
   route_base_path      = "api/synthetic"
   lambda_source_dir    = "tests/cors-fixture"
-  cors_allow_origins    = ["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"]
+  cors_allow_origins   = ["https://dnhcnj7sdnfel.cloudfront.net", "https://localhost", "capacitor://localhost", "http://localhost:4200"]
 }
 
 run "default_keeps_existing_headers_only" {
