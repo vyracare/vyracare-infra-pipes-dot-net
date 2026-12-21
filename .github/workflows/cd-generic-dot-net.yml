@@ -26,12 +26,12 @@ on:
         default: ''
         type: string
       output-dir:
-        description: "DiretÃƒÂ³rio de saÃƒÂ­da do publish"
+        description: "Diretório de saída do publish"
         required: false
         default: backend-publish
         type: string
       infra-directory:
-        description: "DiretÃƒÂ³rio Terraform genÃƒÂ©rico no repo de infra"
+        description: "Diretório Terraform genérico no repo de infra"
         required: false
         default: infra-generic
         type: string
@@ -40,7 +40,7 @@ on:
         required: true
         type: string
       lambda-function-name:
-        description: "Nome da funÃƒÂ§ÃƒÂ£o Lambda"
+        description: "Nome da função Lambda"
         required: true
         type: string
       lambda-handler:
@@ -63,17 +63,17 @@ on:
         default: ''
         type: string
       finance-invoice-pause-dev-tenant:
-        description: "Tenant isolado para verificar a pausa de gravaÃƒÂ§ÃƒÂ£o de recebimentos em dev"
+        description: "Tenant isolado para verificar a pausa de gravação de recebimentos em dev"
         required: false
         default: ''
         type: string
       finance-invoice-v2-hml-tenant:
-        description: "Tenant isolado para validar recebimentos V2 em homologaÃƒÂ§ÃƒÂ£o"
+        description: "Tenant isolado para validar recebimentos V2 em homologação"
         required: false
         default: ''
         type: string
       finance-invoice-pause-hml-tenant:
-        description: "Tenant isolado para validar a pausa de gravaÃƒÂ§ÃƒÂ£o em homologaÃƒÂ§ÃƒÂ£o"
+        description: "Tenant isolado para validar a pausa de gravação em homologação"
         required: false
         default: ''
         type: string
@@ -103,7 +103,7 @@ jobs:
 
     steps:
       - name: Block unisolated .NET 11 runtime in generic CD
-        if: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' }}
+        if: inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023'
         shell: bash
         run: |
           echo "::error::.NET 11 is blocked in the generic CD workflow: this Terraform root updates the caller-selected backend_api and does not use the isolated infra-dotnet11-pilot root. A dedicated pilot workflow is still required."
