@@ -69,8 +69,10 @@ def source_mode_for_size(archive_bytes: int) -> str:
 
 
 def inspect_package(package: Path) -> dict[str, int | str]:
+    if package.is_symlink():
+        raise ValueError("Lambda ZIP must be a regular file")
     package = package.resolve(strict=True)
-    if not package.is_file() or package.is_symlink():
+    if not package.is_file():
         raise ValueError("Lambda ZIP must be a regular file")
     archive_bytes = package.stat().st_size
     if archive_bytes <= 0:

@@ -75,6 +75,24 @@ class GitHubEnvironmentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unsafe path"):
                 subject.inspect_package(path)
 
+    def test_package_symlink_is_rejected_before_resolution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / 'actual.zip'
+            with zipfile.ZipFile(target, 'w') as archive:
+                info = zipfile.ZipInfo('bootstrap')
+                info.external_attr = 0o100755 << 16
+                archive.writestr(info, b'fixture')
+            link = root / 'linked.zip'
+            try:
+                link.symlink_to(target)
+            except OSError as error:
+                if getattr(error, 'winerror', None) == 1314:
+                    self.skipTest('Creating symlinks requires Windows developer mode or permission')
+                raise
+            with self.assertRaisesRegex(ValueError, 'regular file'):
+                subject.inspect_package(link)
+
     def test_s3_bucket_and_key_are_bound_to_dev_target_and_digest(self):
         bucket = subject.artifact_bucket_name("123456789012", "us-east-1", "vyracare-api-finance-dev")
         self.assertLessEqual(len(bucket), 63)
