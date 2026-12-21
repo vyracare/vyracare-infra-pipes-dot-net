@@ -1,4 +1,4 @@
-﻿name: Managed .NET 10 runtime guard
+name: Managed .NET 10 runtime guard
 on:
   push:
     branches: [fix/guard-managed-dotnet10, fix/guard-runtime-integration-test]
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            10.0.404
+            10.0.405
             11.0.101
       - name: Verify actual published framework configurations
         shell: bash

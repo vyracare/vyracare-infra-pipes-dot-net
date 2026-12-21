@@ -12,7 +12,7 @@ class ReleaseSelectionTests(unittest.TestCase):
             "env_suffix": "prod",
             "function_name": "vyracare-api-finance",
             "runtime": "dotnet10",
-            "sdk_version": "10.0.404",
+            "sdk_version": "10.0.405",
             "self_contained": False,
             "runtime_mode": subject.MANAGED_MODE,
         })
