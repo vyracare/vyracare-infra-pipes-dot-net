@@ -59,7 +59,7 @@ class CustomRuntimeWorkflowTemplateTests(unittest.TestCase):
         ):
             with self.subTest(input_name=input_name):
                 self.assertIn(f"      {input_name}:", self.workflow)
-                self.assertIn(f"${{ inputs['{input_name}'] }}", self.workflow)
+                self.assertIn("${{ inputs['" + input_name + "'] }}", self.workflow)
 
         expected_targets = {
             "dev": '"dev": "vyracare-api-finance-dev"',
