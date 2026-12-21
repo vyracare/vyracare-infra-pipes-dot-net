@@ -203,7 +203,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' && '11.0.101' || '10.0.404' }}
+          dotnet-version: ${{ inputs['lambda-runtime-mode'] == 'dotnet11-custom-al2023' && '11.0.101' || '10.0.405' }}
 
       - name: Restore
         run: dotnet restore "backend/${{ inputs['project-path'] }}"

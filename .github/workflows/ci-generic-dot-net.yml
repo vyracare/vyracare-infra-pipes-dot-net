@@ -25,7 +25,7 @@ on:
       dotnet-sdk-version:
         description: "Versao do SDK para o CI; nao define o runtime de implantacao"
         required: false
-        default: "10.0.404"
+        default: "10.0.405"
         type: string
       self-contained:
         description: "Publicar runtime no artefato de CI; nao habilita deploy nem runtime proprio"

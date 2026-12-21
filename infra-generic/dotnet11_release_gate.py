@@ -46,7 +46,7 @@ def resolve_release(branch: str, runtime_mode: str, function_name: str) -> dict[
         "env_suffix": env_suffix,
         "function_name": full_function_name,
         "runtime": "provided.al2023" if runtime_mode == CUSTOM_MODE else "dotnet10",
-        "sdk_version": "11.0.101" if runtime_mode == CUSTOM_MODE else "10.0.404",
+        "sdk_version": "11.0.101" if runtime_mode == CUSTOM_MODE else "10.0.405",
         "self_contained": runtime_mode == CUSTOM_MODE,
         "runtime_mode": runtime_mode,
     }
