@@ -28,6 +28,30 @@ class ReleaseSelectionTests(unittest.TestCase):
             with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, "restricted to a Dev"):
                 subject.resolve_release(branch, subject.CUSTOM_MODE, "vyracare-api-finance")
 
+
+class GitHubEnvironmentTests(unittest.TestCase):
+    def test_writes_lowercase_terraform_environment_keys(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "github-env"
+            subject.write_github_env(path, {
+                "TF_VAR_env_suffix": "dev",
+                "TF_VAR_lambda_runtime_mode": subject.MANAGED_MODE,
+            })
+            self.assertEqual(
+                path.read_text(encoding="utf-8"),
+                "TF_VAR_env_suffix=dev\nTF_VAR_lambda_runtime_mode=managed-dotnet10\n",
+            )
+
+    def test_rejects_newlines_and_invalid_variable_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "github-env"
+            for values in (
+                {"VALID_NAME": "unsafe\nvalue"},
+                {"INVALID-NAME": "value"},
+            ):
+                with self.subTest(values=values), self.assertRaisesRegex(ValueError, "Unsafe"):
+                    subject.write_github_env(path, values)
+
     def test_package_size_selects_s3_only_above_direct_limit(self):
         self.assertEqual(subject.source_mode_for_size(subject.DIRECT_UPLOAD_LIMIT), "filename")
         self.assertEqual(subject.source_mode_for_size(subject.DIRECT_UPLOAD_LIMIT + 1), "s3")
