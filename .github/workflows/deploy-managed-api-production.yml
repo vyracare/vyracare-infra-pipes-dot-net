@@ -1,0 +1,77 @@
+name: Deploy one managed .NET API to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      api:
+        description: API to deploy from main
+        required: true
+        type: choice
+        options:
+          - appointments
+          - authentication
+          - client
+          - finance
+          - proceedings
+          - tenancy
+      production_confirmation:
+        description: Type DEPLOY-PROD to confirm production deployment
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: managed-api-${{ inputs.api }}-prod
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate production confirmation
+        shell: bash
+        env:
+          API: ${{ inputs.api }}
+          PRODUCTION_CONFIRMATION: ${{ inputs.production_confirmation }}
+        run: |
+          set -euo pipefail
+          case "$API" in
+            appointments|authentication|client|finance|proceedings|tenancy) ;;
+            *) echo "Unsupported API selection." >&2; exit 1 ;;
+          esac
+          if [ "$PRODUCTION_CONFIRMATION" != "DEPLOY-PROD" ]; then
+            echo "Production deployment requires production_confirmation=DEPLOY-PROD." >&2
+            exit 1
+          fi
+          echo "Validated production deployment of $API from main."
+
+  deploy-authentication:
+    if: inputs.api == 'authentication'
+    needs: validate
+    uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-auth-dot-net.yml@main
+    with:
+      branch-name: main
+      backend-repo: vyracare/vyracare-api-authentication
+      project-path: Vyracare.Auth.csproj
+      output-dir: backend-publish
+    secrets: inherit
+
+  deploy-generic-api:
+    if: inputs.api != 'authentication'
+    needs: validate
+    uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/cd-generic-dot-net.yml@main
+    with:
+      branch-name: main
+      backend-repo: ${{ format('vyracare/vyracare-api-{0}', inputs.api) }}
+      project-path: ${{ inputs.api == 'appointments' && 'Vyracare.Api.Appointments.csproj' || inputs.api == 'client' && 'Vyracare.Api.Client.csproj' || inputs.api == 'finance' && 'Vyracare.Api.Finance.csproj' || inputs.api == 'proceedings' && 'Vyracare.Api.Proceedings.csproj' || 'Vyracare.Tenancy.csproj' }}
+      output-dir: backend-publish
+      api-gateway-name: ${{ format('vyracare-api-{0}', inputs.api) }}
+      lambda-function-name: ${{ format('vyracare-api-{0}', inputs.api) }}
+      lambda-handler: ${{ inputs.api == 'appointments' && 'Vyracare.Api.Appointments' || inputs.api == 'client' && 'Vyracare.Api.Client' || inputs.api == 'finance' && 'Vyracare.Api.Finance' || inputs.api == 'proceedings' && 'Vyracare.Api.Proceedings' || 'Vyracare.Tenancy' }}
+      route-base-path: ${{ format('api/{0}', inputs.api) }}
+      cors-extra-allow-headers: ${{ inputs.api == 'finance' && '["idempotency-key","x-invoice-client-version"]' || '[]' }}
+    secrets: inherit
