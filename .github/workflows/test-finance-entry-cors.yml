@@ -1,0 +1,39 @@
+name: Validate Finance entry CORS
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-api-dev-hml.yml"
+      - ".github/workflows/deploy-managed-api-production.yml"
+      - ".github/workflows/test-finance-entry-cors.yml"
+      - "infra-generic/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-finance-entry-cors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Finance deployment workflow headers
+        run: python -m unittest infra-generic/test_finance_entry_cors_callers.py
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.6
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra-generic fmt -check -recursive
+
+      - name: Initialize generic API module without a backend
+        run: terraform -chdir=infra-generic init -backend=false
+
+      - name: Run generic API infrastructure tests
+        run: terraform -chdir=infra-generic test

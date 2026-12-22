@@ -25,7 +25,7 @@ run "explicit_origins_are_applied_to_gateway" {
   command = plan
   variables {
     cors_allow_origins       = ["https://shell.example.invalid", "https://localhost"]
-    cors_extra_allow_headers = ["idempotency-key", "x-invoice-client-version"]
+    cors_extra_allow_headers = ["idempotency-key", "x-invoice-client-version", "x-finance-entry-client-version"]
   }
   assert {
     condition = (
@@ -33,8 +33,23 @@ run "explicit_origins_are_applied_to_gateway" {
       toset(["https://shell.example.invalid", "https://localhost"])
       && contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, "idempotency-key")
       && contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, "x-invoice-client-version")
+      && contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, "x-finance-entry-client-version")
     )
     error_message = "The gateway must use only the configured origins and retain required request headers."
+  }
+}
+
+run "explicitly_allows_finance_entry_client_version" {
+  command = plan
+  variables {
+    cors_extra_allow_headers = ["idempotency-key", "x-invoice-client-version", "x-finance-entry-client-version"]
+  }
+  assert {
+    condition = alltrue([
+      for header in ["idempotency-key", "x-invoice-client-version", "x-finance-entry-client-version"] :
+      contains(aws_apigatewayv2_api.http_api.cors_configuration[0].allow_headers, header)
+    ])
+    error_message = "Finance entry V2 and invoice clients must be allowed by API Gateway CORS when enabled."
   }
 }
 
