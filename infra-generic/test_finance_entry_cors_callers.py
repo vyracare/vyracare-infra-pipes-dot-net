@@ -5,7 +5,7 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FINANCE_HEADERS = '["idempotency-key","x-invoice-client-version","x-finance-entry-client-version"]'
 WORKFLOWS = (
-    ".github/workflows/deploy-api-dev-hml.yml",
+    ".github/workflows/deploy-api-dev-hml-fresh.yml",
     ".github/workflows/deploy-managed-api-production.yml",
 )
 

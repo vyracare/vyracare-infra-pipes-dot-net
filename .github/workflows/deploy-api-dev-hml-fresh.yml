@@ -1,4 +1,4 @@
-name: Deploy one managed .NET API to Dev, HML, or Production
+name: Deploy one managed .NET API to Dev or HML
 
 on:
   workflow_dispatch:
@@ -15,20 +15,15 @@ on:
           - proceedings
           - tenancy
       target_environment:
-        description: Target environment; prod requires the exact confirmation below
+        description: Target environment (Dev or HML only)
         required: true
         type: choice
         options:
           - dev
           - hml
-          - prod
       source_ref:
-        description: Use develop for Dev, release/vYYYY.MM.DD.N for HML, or main for prod
+        description: Use develop for Dev, or release/vYYYY.MM.DD.N for HML
         required: true
-        type: string
-      production_confirmation:
-        description: Required value for prod only: DEPLOY-PROD
-        required: false
         type: string
 
 permissions:
@@ -50,7 +45,6 @@ jobs:
           API: ${{ inputs.api }}
           TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
           SOURCE_REF: ${{ inputs.source_ref }}
-          PRODUCTION_CONFIRMATION: ${{ inputs.production_confirmation }}
         run: |
           set -euo pipefail
           case "$API" in
@@ -65,11 +59,7 @@ jobs:
             echo "Validated HML deployment from a versioned release branch."
             exit 0
           fi
-          if [ "$TARGET_ENVIRONMENT" = "prod" ] && [ "$SOURCE_REF" = "main" ] && [ "$PRODUCTION_CONFIRMATION" = "DEPLOY-PROD" ]; then
-            echo "Validated production deployment from main with explicit confirmation."
-            exit 0
-          fi
-          echo "Invalid pairing. Dev requires develop; HML requires release/vYYYY.MM.DD.N; prod requires main and production_confirmation=DEPLOY-PROD." >&2
+          echo "Invalid pairing. Dev requires develop; HML requires release/vYYYY.MM.DD.N." >&2
           exit 1
 
   deploy-authentication:
