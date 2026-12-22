@@ -96,5 +96,5 @@ jobs:
       lambda-function-name: ${{ format('vyracare-api-{0}', inputs.api) }}
       lambda-handler: ${{ inputs.api == 'appointments' && 'Vyracare.Api.Appointments' || inputs.api == 'client' && 'Vyracare.Api.Client' || inputs.api == 'finance' && 'Vyracare.Api.Finance' || inputs.api == 'proceedings' && 'Vyracare.Api.Proceedings' || 'Vyracare.Tenancy' }}
       route-base-path: ${{ format('api/{0}', inputs.api) }}
-      cors-extra-allow-headers: ${{ inputs.api == 'finance' && '["idempotency-key","x-invoice-client-version"]' || '[]' }}
+      cors-extra-allow-headers: ${{ inputs.api == 'finance' && '["idempotency-key","x-invoice-client-version","x-finance-entry-client-version"]' || '[]' }}
     secrets: inherit
