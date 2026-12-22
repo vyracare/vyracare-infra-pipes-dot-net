@@ -31,6 +31,11 @@ run "disabled_is_noop_by_default" {
     condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null
     error_message = "Disabled pilot outputs must be null."
   }
+
+  assert {
+    condition     = length(aws_iam_role_policy.pilot_state_backend) == 0
+    error_message = "The disabled pilot must not attach any state backend permissions."
+  }
 }
 
 run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
@@ -80,6 +85,24 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   assert {
     condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:environment:dotnet11-dev-pilot"
     error_message = "The deploy role must require both the exact repository environment and develop branch."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[0].Resource == "arn:aws:s3:::vyracare-terraform-state-510253726006" &&
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[0].Condition.StringEquals["s3:prefix"] == "vyracare-dotnet11-pilot/dev/terraform.tfstate" &&
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[1].Resource == "arn:aws:s3:::vyracare-terraform-state-510253726006/vyracare-dotnet11-pilot/dev/terraform.tfstate" &&
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[2].Resource == "arn:aws:s3:::vyracare-terraform-state-510253726006/vyracare-dotnet11-pilot/dev/terraform.tfstate.tflock"
+    )
+    error_message = "State access must be limited to the fixed pilot object, its lock file, and exact list prefix."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[1].Action == ["s3:GetObject", "s3:PutObject"] &&
+      jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[2].Action == ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    )
+    error_message = "The state file must not have delete permission; only the lock object may be deleted."
   }
 }
 

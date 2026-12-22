@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.9.0"
+  required_version = ">= 1.10.0"
 
   required_providers {
     aws = {
@@ -8,7 +8,13 @@ terraform {
     }
   }
 
-  backend "s3" {}
+  backend "s3" {
+    bucket       = "vyracare-terraform-state-510253726006"
+    key          = "vyracare-dotnet11-pilot/dev/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {
@@ -48,6 +54,11 @@ locals {
   artifact_prefix     = "dotnet11/dev/vyracare-dotnet11-pilot-dev"
   artifact_bucket_arn = var.artifact_bucket_name == "" ? "" : "arn:aws:s3:::${var.artifact_bucket_name}"
   artifact_object_arn = var.artifact_bucket_name == "" ? "" : "${local.artifact_bucket_arn}/${local.artifact_prefix}/*"
+
+  state_bucket_name     = "vyracare-terraform-state-510253726006"
+  state_bucket_arn      = "arn:aws:s3:::${local.state_bucket_name}"
+  state_object_arn      = "${local.state_bucket_arn}/vyracare-dotnet11-pilot/dev/terraform.tfstate"
+  state_lock_object_arn = "${local.state_object_arn}.tflock"
 }
 
 resource "terraform_data" "required_inputs" {
@@ -243,6 +254,39 @@ resource "aws_iam_role_policy" "pilot_deploy" {
         Effect   = "Allow",
         Action   = ["logs:DescribeLogGroups"],
         Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "pilot_state_backend" {
+  count = var.enable_pilot ? 1 : 0
+
+  name = "dotnet11-pilot-state-backend"
+  role = aws_iam_role.pilot_deploy[0].id
+  policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [
+      {
+        Sid      = "ListOnlyPilotStateKey"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = local.state_bucket_arn
+        Condition = {
+          StringEquals = { "s3:prefix" = "vyracare-dotnet11-pilot/dev/terraform.tfstate" }
+        }
+      },
+      {
+        Sid      = "ReadWriteOnlyPilotState"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject"]
+        Resource = local.state_object_arn
+      },
+      {
+        Sid      = "ManageOnlyPilotStateLock"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = local.state_lock_object_arn
       }
     ]
   })

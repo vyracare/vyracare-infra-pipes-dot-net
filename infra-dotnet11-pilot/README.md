@@ -20,9 +20,13 @@ The artifact bucket is intentionally external and is never created or changed he
 
 Terraform checks digest formats and that the S3 key contains the supplied hex digest, but does not recompute the digest from the S3 object. The artifact staging workflow must supply both digests from the same verified ZIP before a plan. No Lambda runtime smoke is included here.
 
-## Terraform state and locking inputs
+## Terraform state and locking
 
-The S3 backend is deliberately empty in code. A future operator must initialize with the organization's approved remote state bucket, a unique key for this pilot, the bucket region, encryption, and locking (`use_lockfile=true` on a Terraform version that supports it, or the approved DynamoDB lock table). Do not use local state for a real apply. CI runs `terraform init -backend=false` and only validates/tests this module. No backend account/bucket/key has been assumed or created here.
+The backend is configured for the existing `vyracare-terraform-state-510253726006` bucket in `us-east-1`, with the exclusive key `vyracare-dotnet11-pilot/dev/terraform.tfstate`, SSE enabled, and S3 native locking enabled with `use_lockfile = true`. This module does not create or modify the state bucket.
+
+The pilot deploy role receives only the permissions needed for this backend: `s3:ListBucket` constrained to the exact state prefix, `s3:GetObject`/`s3:PutObject` on the state object, and `s3:GetObject`/`s3:PutObject`/`s3:DeleteObject` on its `.tflock` object. It cannot delete the state object or access other keys. The release-path workflow pins Terraform 1.17.3, which supports the configured S3 lockfile.
+
+CI deliberately runs `terraform init -backend=false`, so formatting, validation, and mocked tests do not contact S3 or AWS. The PR does not initialize the remote backend or write state. The initial approved bootstrap must provide access to this state object while creating the pilot roles; the GitHub OIDC role and its policy do not exist until that bootstrap completes.
 
 ## Validation and rollback
 

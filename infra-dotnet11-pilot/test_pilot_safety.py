@@ -6,6 +6,7 @@ ROOT = pathlib.Path(__file__).parent
 MAIN = (ROOT / "main.tf").read_text(encoding="utf-8")
 VARIABLES = (ROOT / "variables.tf").read_text(encoding="utf-8")
 ROLLBACK = (ROOT / "rollback-alias.sh").read_text(encoding="utf-8")
+WORKFLOW = (ROOT.parent / ".github" / "workflows" / "dotnet11-release-path.yml").read_text(encoding="utf-8")
 
 
 class IsolatedDotnet11PilotTests(unittest.TestCase):
@@ -54,6 +55,27 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:sub"\s*=\s*"repo:\$\{var\.github_repository\}:environment:dotnet11-dev-pilot"')
         self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:ref"\s*=\s*"refs/heads/develop"')
         self.assertIn("AssumeRoleWithWebIdentity", MAIN)
+
+    def test_backend_is_fixed_to_remote_pilot_state_with_native_lock(self):
+        backend = re.search(r'backend "s3" \{([\s\S]*?)\n  \}', MAIN)
+        self.assertIsNotNone(backend)
+        for setting in (
+            'bucket       = "vyracare-terraform-state-510253726006"',
+            'key          = "vyracare-dotnet11-pilot/dev/terraform.tfstate"',
+            'region       = "us-east-1"',
+            "use_lockfile = true",
+        ):
+            self.assertIn(setting, backend.group(1))
+
+    def test_state_policy_has_no_wildcards_and_ci_pins_native_lock_terraform(self):
+        policy = re.search(r'resource "aws_iam_role_policy" "pilot_state_backend" \{([\s\S]*?)\n\}', MAIN)
+        self.assertIsNotNone(policy)
+        self.assertIn("local.state_bucket_arn", policy.group(1))
+        self.assertIn("local.state_object_arn", policy.group(1))
+        self.assertIn("local.state_lock_object_arn", policy.group(1))
+        self.assertNotIn('"Resource" = "*"', policy.group(1))
+        self.assertNotIn('"s3:*"', policy.group(1))
+        self.assertIn("terraform_version: 1.17.3", WORKFLOW)
 
     def test_rollback_can_only_move_or_remove_candidate_alias(self):
         self.assertIn('readonly FUNCTION_NAME="vyracare-dotnet11-pilot-dev"', ROLLBACK)
