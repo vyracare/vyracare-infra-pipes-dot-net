@@ -52,10 +52,9 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertIn("Resource = var.parameter_kms_key_arns", kms_policy.group(1))
         self.assertIn("/vyracare/dotnet11-pilot-dev/", MAIN)
 
-    def test_oidc_trust_is_exact_repository_and_branch_scoped(self):
-        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:sub"\s*=\s*"repo:\$\{var\.github_repository\}:ref:refs/heads/\$\{var\.github_oidc_branch\}"')
+    def test_oidc_trust_is_environment_and_branch_scoped(self):
+        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:sub"\s*=\s*"repo:\$\{var\.github_repository\}:environment:dotnet11-dev-pilot"')
         self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:ref"\s*=\s*"refs/heads/\$\{var\.github_oidc_branch\}"')
-        self.assertNotIn(":environment:", MAIN)
         self.assertIn("AssumeRoleWithWebIdentity", MAIN)
 
     def test_backend_is_fixed_to_remote_pilot_state_with_native_lock(self):

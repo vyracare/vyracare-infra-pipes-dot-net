@@ -156,7 +156,7 @@ resource "aws_iam_role" "pilot_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:ref:refs/heads/${var.github_oidc_branch}",
+          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
           "token.actions.githubusercontent.com:ref" = "refs/heads/${var.github_oidc_branch}"
         }
       }
