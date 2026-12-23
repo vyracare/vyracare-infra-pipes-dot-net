@@ -28,7 +28,7 @@ run "disabled_is_noop_by_default" {
   }
 
   assert {
-    condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null
+    condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null && output.pilot_preflight_role_arn == null
     error_message = "Disabled pilot outputs must be null."
   }
 

@@ -12,6 +12,9 @@ This directory is an opt-in Terraform root for one disposable Tenancy API pilot 
 - No secret values are Terraform inputs. The module injects parameter names only.
 - Rollback can only repoint or remove the candidate alias. It does not modify the function code, existing aliases, or API Gateway. Set `pilot_alias_function_version` to the selected numeric version during rollback so Terraform does not automatically promote the latest published version again. Clear the override to resume following the latest version.
 
+## OIDC preflight role
+
+The module creates a second role for a non-mutating OIDC preflight. It is trusted only by the same repository, the `dotnet11-dev-pilot` environment, and `develop`; its policy only reads the isolated Lambda configuration and `dotnet11-pilot` alias. The workflow must not use the deployment role for a read-only check.
 ## Required inputs before an enabled plan
 
 Provide the target region; account-local GitHub OIDC provider ARN; an existing private, versioned artifact bucket and its region; S3 key exactly matching `dotnet11/dev/vyracare-dotnet11-pilot-dev/<sha256-hex>.zip`, immutable object version ID, and lowercase hex plus Base64 SHA-256 values from the same artifact; three dedicated SSM SecureString parameter ARNs and the explicit KMS key ARN(s) that encrypt them. Do not pass secret values as variables or ordinary Lambda environment values.
@@ -44,7 +47,7 @@ For an isolated candidate release, rollback to a known prior published candidate
 
 The root manages only the isolated pilot function, its roles, log group, and candidate alias. It is not connected to API Gateway or any existing `live` alias. The runtime and health/rollback evidence below describe the Dev deployment; no production API or route was changed.
 
-## Dev pilot observation — 23/12/2026
+## Dev pilot observation ? 23/12/2026
 
 The isolated function `vyracare-dotnet11-pilot-dev` was created in `us-east-1` with runtime `provided.al2023`; alias `dotnet11-pilot` initially targeted version `1`. The package came from API Tenancy candidate commit `b1fc23961214cf32ddfaaf65e592db8a1b906c6a`; the S3 object version is `F3MHSYvJnlmkWKVSSaUJeFvs5h4zPgKS` and SHA-256 is `cb3c0c109d748849bf8a4c6bf900338dbac368c7b77926b214eccdd686378779`. Direct API Gateway v2 `GET /health` invocation returned HTTP 200. A second identical package version was published, the alias was moved to version `2`, health returned 200, and rollback to version `1` returned health 200.
 

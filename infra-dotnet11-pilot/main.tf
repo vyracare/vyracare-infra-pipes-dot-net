@@ -373,3 +373,57 @@ resource "aws_lambda_alias" "pilot" {
   function_name    = aws_lambda_function.pilot[0].function_name
   function_version = var.pilot_alias_function_version != "" ? var.pilot_alias_function_version : aws_lambda_function.pilot[0].version
 }
+resource "aws_iam_role" "pilot_preflight" {
+  count = var.enable_pilot ? 1 : 0
+
+  name = "vyracare-dotnet11-pilot-dev-preflight"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [{
+      Effect    = "Allow",
+      Action    = "sts:AssumeRoleWithWebIdentity",
+      Principal = { Federated = var.github_oidc_provider_arn },
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
+          "token.actions.githubusercontent.com:ref" = "refs/heads/develop"
+        }
+      }
+    }]
+  })
+
+  lifecycle {
+    precondition {
+      condition = can(regex(
+        "^arn:aws:iam::${local.account_id}:oidc-provider/token\\.actions\\.githubusercontent\\.com$",
+        var.github_oidc_provider_arn
+      ))
+      error_message = "Set the account-local GitHub OIDC provider ARN before enabling the pilot preflight."
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "pilot_preflight" {
+  count = var.enable_pilot ? 1 : 0
+
+  name = "dotnet11-pilot-readonly-preflight"
+  role = aws_iam_role.pilot_preflight[0].id
+  policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [
+      {
+        Sid      = "ReadOnlyPilotFunctionConfiguration",
+        Effect   = "Allow",
+        Action   = ["lambda:GetFunctionConfiguration"],
+        Resource = local.function_arn
+      },
+      {
+        Sid      = "ReadOnlyPilotCandidateAlias",
+        Effect   = "Allow",
+        Action   = ["lambda:GetAlias"],
+        Resource = local.alias_arn
+      }
+    ]
+  })
+}

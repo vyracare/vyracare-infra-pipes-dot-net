@@ -57,6 +57,17 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:ref"\s*=\s*"refs/heads/\$\{var\.github_oidc_branch\}"')
         self.assertIn("AssumeRoleWithWebIdentity", MAIN)
 
+    def test_preflight_role_is_read_only_and_scoped_to_pilot(self):
+        self.assertIn('resource "aws_iam_role" "pilot_preflight"', MAIN)
+        self.assertIn('resource "aws_iam_role_policy" "pilot_preflight"', MAIN)
+        policy = re.search(r'resource "aws_iam_role_policy" "pilot_preflight" \{([\s\S]*?)\n\}', MAIN)
+        self.assertIsNotNone(policy)
+        self.assertIn('"lambda:GetFunctionConfiguration"', policy.group(1))
+        self.assertIn('"lambda:GetAlias"', policy.group(1))
+        self.assertIn('Resource = local.function_arn', policy.group(1))
+        self.assertIn('Resource = local.alias_arn', policy.group(1))
+        for forbidden in ("lambda:UpdateFunctionCode", "lambda:UpdateAlias", "lambda:DeleteFunction", "iam:PutRolePolicy", "iam:PassRole"):
+            self.assertNotIn(forbidden, policy.group(1))
     def test_backend_is_fixed_to_remote_pilot_state_with_native_lock(self):
         backend = re.search(r'backend "s3" \{([\s\S]*?)\n  \}', MAIN)
         self.assertIsNotNone(backend)
