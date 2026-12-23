@@ -96,6 +96,14 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   }
 
   assert {
+    condition = alltrue([
+      for statement in jsondecode(aws_iam_role_policy.pilot_preflight[0].policy).Statement :
+      statement.Resource == "arn:aws:lambda:us-east-1:123456789012:function:vyracare-dotnet11-pilot-dev"
+    ]) && jsondecode(aws_iam_role_policy.pilot_preflight[0].policy).Statement[1].Action[0] == "lambda:GetAlias"
+    error_message = "GetAlias must be authorized on the pilot function ARN without an alias suffix."
+  }
+
+  assert {
     condition = (
       jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[0].Resource == "arn:aws:s3:::vyracare-terraform-state-510253726006" &&
       jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[0].Condition.StringEquals["s3:prefix"] == "vyracare-dotnet11-pilot/dev/terraform.tfstate" &&
