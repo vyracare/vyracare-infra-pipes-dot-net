@@ -24,6 +24,7 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         for required_input in (
             "github_oidc_provider_arn",
             "github_repository",
+            "github_oidc_branch",
             "artifact_bucket_name",
             "artifact_object_version",
             "artifact_sha256_hex",
@@ -51,11 +52,23 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertIn("Resource = var.parameter_kms_key_arns", kms_policy.group(1))
         self.assertIn("/vyracare/dotnet11-pilot-dev/", MAIN)
 
-    def test_oidc_trust_is_environment_and_branch_scoped(self):
-        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:sub"\s*=\s*"repo:\$\{var\.github_repository\}:environment:dotnet11-dev-pilot"')
-        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:ref"\s*=\s*"refs/heads/develop"')
+    def test_oidc_trust_uses_the_immutable_environment_subject(self):
+        self.assertIn('"repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"', MAIN)
+        self.assertEqual(MAIN.count('= local.github_oidc_subject'), 2)
+        self.assertNotIn("token.actions.githubusercontent.com:ref", MAIN)
         self.assertIn("AssumeRoleWithWebIdentity", MAIN)
 
+    def test_preflight_role_is_read_only_and_scoped_to_pilot(self):
+        self.assertIn('resource "aws_iam_role" "pilot_preflight"', MAIN)
+        self.assertIn('resource "aws_iam_role_policy" "pilot_preflight"', MAIN)
+        policy = re.search(r'resource "aws_iam_role_policy" "pilot_preflight" \{([\s\S]*?)\n\}', MAIN)
+        self.assertIsNotNone(policy)
+        self.assertIn('"lambda:GetFunctionConfiguration"', policy.group(1))
+        self.assertIn('"lambda:GetAlias"', policy.group(1))
+        self.assertIn('Resource = local.function_arn', policy.group(1))
+        self.assertIn('Resource = local.alias_arn', policy.group(1))
+        for forbidden in ("lambda:UpdateFunctionCode", "lambda:UpdateAlias", "lambda:DeleteFunction", "iam:PutRolePolicy", "iam:PassRole"):
+            self.assertNotIn(forbidden, policy.group(1))
     def test_backend_is_fixed_to_remote_pilot_state_with_native_lock(self):
         backend = re.search(r'backend "s3" \{([\s\S]*?)\n  \}', MAIN)
         self.assertIsNotNone(backend)
@@ -76,6 +89,14 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertNotIn('"Resource" = "*"', policy.group(1))
         self.assertNotIn('"s3:*"', policy.group(1))
         self.assertIn("terraform_version: 1.17.3", WORKFLOW)
+
+
+    def test_alias_version_can_be_pinned_for_rollback(self):
+        self.assertIn('variable "pilot_alias_function_version"', VARIABLES)
+        self.assertIn(
+            'function_version = var.pilot_alias_function_version != "" ? var.pilot_alias_function_version : aws_lambda_function.pilot[0].version',
+            MAIN,
+        )
 
     def test_rollback_can_only_move_or_remove_candidate_alias(self):
         self.assertIn('readonly FUNCTION_NAME="vyracare-dotnet11-pilot-dev"', ROLLBACK)

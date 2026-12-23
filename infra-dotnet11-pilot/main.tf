@@ -51,6 +51,8 @@ locals {
     internal_api_key = trimprefix(var.internal_api_key_parameter_arn, "arn:aws:ssm:${var.region}:${local.account_id}:parameter/")
   }
 
+  github_oidc_subject = "repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"
+
   artifact_prefix     = "dotnet11/dev/vyracare-dotnet11-pilot-dev"
   artifact_bucket_arn = var.artifact_bucket_name == "" ? "" : "arn:aws:s3:::${var.artifact_bucket_name}"
   artifact_object_arn = var.artifact_bucket_name == "" ? "" : "${local.artifact_bucket_arn}/${local.artifact_prefix}/*"
@@ -156,8 +158,7 @@ resource "aws_iam_role" "pilot_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
-          "token.actions.githubusercontent.com:ref" = "refs/heads/develop"
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
         }
       }
     }]
@@ -175,6 +176,11 @@ resource "aws_iam_role" "pilot_deploy" {
     precondition {
       condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
       error_message = "github_repository must be an explicit owner/repository value."
+    }
+
+    precondition {
+      condition     = trimspace(var.github_oidc_branch) != ""
+      error_message = "github_oidc_branch must be a non-empty exact branch name."
     }
   }
 }
@@ -366,5 +372,58 @@ resource "aws_lambda_alias" "pilot" {
   name             = local.alias_name
   description      = "Isolated .NET 11 Dev pilot; never attached to an existing API Gateway or live alias."
   function_name    = aws_lambda_function.pilot[0].function_name
-  function_version = aws_lambda_function.pilot[0].version
+  function_version = var.pilot_alias_function_version != "" ? var.pilot_alias_function_version : aws_lambda_function.pilot[0].version
+}
+resource "aws_iam_role" "pilot_preflight" {
+  count = var.enable_pilot ? 1 : 0
+
+  name = "vyracare-dotnet11-pilot-dev-preflight"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [{
+      Effect    = "Allow",
+      Action    = "sts:AssumeRoleWithWebIdentity",
+      Principal = { Federated = var.github_oidc_provider_arn },
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
+        }
+      }
+    }]
+  })
+
+  lifecycle {
+    precondition {
+      condition = can(regex(
+        "^arn:aws:iam::${local.account_id}:oidc-provider/token\\.actions\\.githubusercontent\\.com$",
+        var.github_oidc_provider_arn
+      ))
+      error_message = "Set the account-local GitHub OIDC provider ARN before enabling the pilot preflight."
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "pilot_preflight" {
+  count = var.enable_pilot ? 1 : 0
+
+  name = "dotnet11-pilot-readonly-preflight"
+  role = aws_iam_role.pilot_preflight[0].id
+  policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [
+      {
+        Sid      = "ReadOnlyPilotFunctionConfiguration",
+        Effect   = "Allow",
+        Action   = ["lambda:GetFunctionConfiguration"],
+        Resource = local.function_arn
+      },
+      {
+        Sid      = "ReadOnlyPilotCandidateAlias",
+        Effect   = "Allow",
+        Action   = ["lambda:GetAlias"],
+        Resource = local.alias_arn
+      }
+    ]
+  })
 }

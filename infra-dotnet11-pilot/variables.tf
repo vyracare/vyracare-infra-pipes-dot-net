@@ -9,15 +9,42 @@ variable "enable_pilot" {
   default     = false
 }
 
+variable "pilot_alias_function_version" {
+  description = "Optional published version pin used to keep an emergency alias rollback stable. Empty follows the newest version."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.pilot_alias_function_version == "" || can(regex("^[1-9][0-9]*$", var.pilot_alias_function_version))
+    error_message = "pilot_alias_function_version must be empty or a positive published Lambda version number."
+  }
+}
+
 variable "github_oidc_provider_arn" {
   type    = string
   default = ""
 }
 
 variable "github_repository" {
-  description = "Exact owner/repository allowed to assume the pilot deployment role."
+  description = "Pilot repository. Must match the repository pinned by the IAM subject."
   type        = string
   default     = "vyracare/vyracare-api-tenancy"
+
+  validation {
+    condition     = var.github_repository == "vyracare/vyracare-api-tenancy"
+    error_message = "The repository must match the immutable Tenancy OIDC subject."
+  }
+}
+
+variable "github_oidc_branch" {
+  description = "Pilot branch allowed by the dotnet11-dev-pilot GitHub Environment."
+  type        = string
+  default     = "develop"
+
+  validation {
+    condition     = var.github_oidc_branch == "develop"
+    error_message = "The pilot GitHub Environment must allow only develop."
+  }
 }
 
 variable "artifact_bucket_name" {

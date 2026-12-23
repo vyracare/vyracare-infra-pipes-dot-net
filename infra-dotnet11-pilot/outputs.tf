@@ -12,3 +12,7 @@ output "pilot_deploy_role_arn" {
   value       = var.enable_pilot ? aws_iam_role.pilot_deploy[0].arn : null
   description = "The OIDC deployment role scoped to the isolated pilot, or null while disabled."
 }
+output "pilot_preflight_role_arn" {
+  value       = var.enable_pilot ? aws_iam_role.pilot_preflight[0].arn : null
+  description = "A read-only OIDC role for the isolated pilot preflight, or null while disabled."
+}

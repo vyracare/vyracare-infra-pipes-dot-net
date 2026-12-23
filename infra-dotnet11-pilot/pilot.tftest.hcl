@@ -28,7 +28,7 @@ run "disabled_is_noop_by_default" {
   }
 
   assert {
-    condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null
+    condition     = output.pilot_function_name == null && output.pilot_deploy_role_arn == null && output.pilot_preflight_role_arn == null
     error_message = "Disabled pilot outputs must be null."
   }
 
@@ -83,8 +83,16 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:environment:dotnet11-dev-pilot"
-    error_message = "The deploy role must require both the exact repository environment and develop branch."
+    condition = alltrue([
+      for policy in [aws_iam_role.pilot_deploy[0].assume_role_policy, aws_iam_role.pilot_preflight[0].assume_role_policy] :
+      jsondecode(policy).Statement[0].Condition == {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          "token.actions.githubusercontent.com:sub" = "repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"
+        }
+      }
+    ])
+    error_message = "Both roles must trust the exact immutable Tenancy environment subject and STS audience."
   }
 
   assert {
@@ -103,6 +111,33 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
       jsondecode(aws_iam_role_policy.pilot_state_backend[0].policy).Statement[2].Action == ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     )
     error_message = "The state file must not have delete permission; only the lock object may be deleted."
+  }
+}
+
+run "enabled_pins_requested_alias_version" {
+  command = plan
+
+  variables {
+    enable_pilot                   = true
+    pilot_alias_function_version   = "1"
+    github_oidc_provider_arn       = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+    github_repository              = "vyracare/vyracare-api-tenancy"
+    artifact_bucket_name           = "vyracare-dotnet-pilot-artifacts-example"
+    artifact_bucket_region         = "us-east-1"
+    artifact_key                   = "dotnet11/dev/vyracare-dotnet11-pilot-dev/0000000000000000000000000000000000000000000000000000000000000000.zip"
+    artifact_object_version        = "synthetic-object-version"
+    artifact_sha256_hex            = "0000000000000000000000000000000000000000000000000000000000000000"
+    artifact_sha256_base64         = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    mongo_parameter_arn            = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/mongo"
+    jwt_parameter_arn              = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/jwt"
+    internal_api_key_parameter_arn = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/internal-api-key"
+    parameter_kms_key_arns         = ["arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"]
+    parameter_environment_keys     = { mongo = "MONGO_PARAMETER_NAME", jwt = "JWT_PARAMETER_NAME", internal_api_key = "TENANCY_INTERNAL_API_KEY_PARAMETER_NAME" }
+  }
+
+  assert {
+    condition     = aws_lambda_alias.pilot[0].function_version == "1"
+    error_message = "An explicit rollback target must remain selected instead of following the newest Lambda version."
   }
 }
 
@@ -156,8 +191,9 @@ run "enabled_missing_inputs_fails_closed" {
   command = plan
 
   variables {
-    enable_pilot = true
+    enable_pilot             = true
+    github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
   }
 
-  expect_failures = [terraform_data.required_inputs, aws_iam_role.pilot_deploy]
+  expect_failures = [terraform_data.required_inputs]
 }
