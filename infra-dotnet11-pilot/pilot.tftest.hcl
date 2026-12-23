@@ -106,6 +106,33 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   }
 }
 
+run "enabled_pins_requested_alias_version" {
+  command = plan
+
+  variables {
+    enable_pilot                   = true
+    pilot_alias_function_version   = "1"
+    github_oidc_provider_arn       = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+    github_repository              = "vyracare/vyracare-api-tenancy"
+    artifact_bucket_name           = "vyracare-dotnet-pilot-artifacts-example"
+    artifact_bucket_region         = "us-east-1"
+    artifact_key                   = "dotnet11/dev/vyracare-dotnet11-pilot-dev/0000000000000000000000000000000000000000000000000000000000000000.zip"
+    artifact_object_version        = "synthetic-object-version"
+    artifact_sha256_hex            = "0000000000000000000000000000000000000000000000000000000000000000"
+    artifact_sha256_base64         = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    mongo_parameter_arn            = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/mongo"
+    jwt_parameter_arn              = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/jwt"
+    internal_api_key_parameter_arn = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/internal-api-key"
+    parameter_kms_key_arns         = ["arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"]
+    parameter_environment_keys     = { mongo = "MONGO_PARAMETER_NAME", jwt = "JWT_PARAMETER_NAME", internal_api_key = "TENANCY_INTERNAL_API_KEY_PARAMETER_NAME" }
+  }
+
+  assert {
+    condition     = aws_lambda_alias.pilot[0].function_version == "1"
+    error_message = "An explicit rollback target must remain selected instead of following the newest Lambda version."
+  }
+}
+
 run "enabled_rejects_parameter_outside_pilot_prefix" {
   command = plan
 

@@ -77,6 +77,14 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertNotIn('"s3:*"', policy.group(1))
         self.assertIn("terraform_version: 1.17.3", WORKFLOW)
 
+
+    def test_alias_version_can_be_pinned_for_rollback(self):
+        self.assertIn('variable "pilot_alias_function_version"', VARIABLES)
+        self.assertIn(
+            'function_version = var.pilot_alias_function_version != "" ? var.pilot_alias_function_version : aws_lambda_function.pilot[0].version',
+            MAIN,
+        )
+
     def test_rollback_can_only_move_or_remove_candidate_alias(self):
         self.assertIn('readonly FUNCTION_NAME="vyracare-dotnet11-pilot-dev"', ROLLBACK)
         self.assertIn('readonly ALIAS_NAME="dotnet11-pilot"', ROLLBACK)

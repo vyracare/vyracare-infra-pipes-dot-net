@@ -10,7 +10,7 @@ This directory is an opt-in Terraform root for one disposable Tenancy API pilot 
 - OIDC trust is limited to `vyracare/vyracare-api-tenancy`, the `dotnet11-dev-pilot` GitHub Environment, and branch `develop`.
 - The Lambda execution role can read only the three explicit SecureString parameter ARNs under `/vyracare/dotnet11-pilot-dev/` and can decrypt only explicit KMS key ARNs.
 - No secret values are Terraform inputs. The module injects parameter names only.
-- Rollback can only repoint or remove the candidate alias. It does not modify the function code, existing aliases, or API Gateway.
+- Rollback can only repoint or remove the candidate alias. It does not modify the function code, existing aliases, or API Gateway. Set `pilot_alias_function_version` to the selected numeric version during rollback so Terraform does not automatically promote the latest published version again. Clear the override to resume following the latest version.
 
 ## Required inputs before an enabled plan
 
@@ -40,6 +40,12 @@ terraform -chdir=infra-dotnet11-pilot test -no-color
 python -m unittest -v infra-dotnet11-pilot/test_pilot_safety.py
 ```
 
-After a future isolated candidate release, rollback to a known prior published candidate version with `rollback-alias.sh <numeric-version>`. If the alias has no prior candidate target, run `rollback-alias.sh` to remove the isolated alias. The helper never accepts a function or alias name.
+For an isolated candidate release, rollback to a known prior published candidate version with `rollback-alias.sh <numeric-version>`. If the alias has no prior candidate target, run `rollback-alias.sh` to remove the isolated alias. The helper never accepts a function or alias name. After repointing, set `pilot_alias_function_version` in the approved Terraform variables to keep the rollback target stable.
 
-This PR adds configuration and synthetic/static checks only. It does not apply Terraform, create roles/functions, upload artifacts, invoke Lambda, or verify runtime behavior in AWS.
+The root manages only the isolated pilot function, its roles, log group, and candidate alias. It is not connected to API Gateway or any existing `live` alias. The runtime and health/rollback evidence below describe the Dev deployment; no production API or route was changed.
+
+## Dev pilot observation — 23/12/2026
+
+The isolated function `vyracare-dotnet11-pilot-dev` was created in `us-east-1` with runtime `provided.al2023`; alias `dotnet11-pilot` initially targeted version `1`. The package came from API Tenancy candidate commit `b1fc23961214cf32ddfaaf65e592db8a1b906c6a`; the S3 object version is `F3MHSYvJnlmkWKVSSaUJeFvs5h4zPgKS` and SHA-256 is `cb3c0c109d748849bf8a4c6bf900338dbac368c7b77926b214eccdd686378779`. Direct API Gateway v2 `GET /health` invocation returned HTTP 200. A second identical package version was published, the alias was moved to version `2`, health returned 200, and rollback to version `1` returned health 200.
+
+A post-rollback Terraform plan correctly identified that the latest published version is now `2` and would move the alias back to it. Until the rollback target is pinned with `pilot_alias_function_version = "1"`, do not apply the default configuration after a manual rollback. The pilot remains isolated: no API Gateway integration, existing `live` alias, or business endpoint was changed.

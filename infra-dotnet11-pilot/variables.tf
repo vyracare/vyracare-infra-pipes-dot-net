@@ -9,6 +9,17 @@ variable "enable_pilot" {
   default     = false
 }
 
+variable "pilot_alias_function_version" {
+  description = "Optional published version pin used to keep an emergency alias rollback stable. Empty follows the newest version."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.pilot_alias_function_version == "" || can(regex("^[1-9][0-9]*$", var.pilot_alias_function_version))
+    error_message = "pilot_alias_function_version must be empty or a positive published Lambda version number."
+  }
+}
+
 variable "github_oidc_provider_arn" {
   type    = string
   default = ""

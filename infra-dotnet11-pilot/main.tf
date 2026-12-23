@@ -366,5 +366,5 @@ resource "aws_lambda_alias" "pilot" {
   name             = local.alias_name
   description      = "Isolated .NET 11 Dev pilot; never attached to an existing API Gateway or live alias."
   function_name    = aws_lambda_function.pilot[0].function_name
-  function_version = aws_lambda_function.pilot[0].version
+  function_version = var.pilot_alias_function_version != "" ? var.pilot_alias_function_version : aws_lambda_function.pilot[0].version
 }
