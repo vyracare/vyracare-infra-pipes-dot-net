@@ -183,7 +183,8 @@ run "enabled_missing_inputs_fails_closed" {
   command = plan
 
   variables {
-    enable_pilot = true
+    enable_pilot             = true
+    github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
   }
 
   expect_failures = [terraform_data.required_inputs, aws_iam_role.pilot_deploy]
