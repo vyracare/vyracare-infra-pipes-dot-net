@@ -7,7 +7,7 @@ This directory is an opt-in Terraform root for one disposable Tenancy API pilot 
 - `enable_pilot` defaults to `false`; a normal plan is a no-op.
 - The function and alias names are fixed to `vyracare-dotnet11-pilot-dev` and `dotnet11-pilot`.
 - Runtime is `provided.al2023` with `bootstrap`, using one immutable S3 object version and a SHA-256 digest.
-- OIDC trust is limited to `vyracare/vyracare-api-tenancy`, the `dotnet11-dev-pilot` GitHub Environment, and branch `develop`.
+- OIDC trust is limited to the exact repository and one exact branch selected by `github_oidc_branch` (default `develop`). It does not depend on a GitHub Environment, which is unavailable for the private API repository on the current organization plan.
 - The Lambda execution role can read only the three explicit SecureString parameter ARNs under `/vyracare/dotnet11-pilot-dev/` and can decrypt only explicit KMS key ARNs.
 - No secret values are Terraform inputs. The module injects parameter names only.
 - Rollback can only repoint or remove the candidate alias. It does not modify the function code, existing aliases, or API Gateway. Set `pilot_alias_function_version` to the selected numeric version during rollback so Terraform does not automatically promote the latest published version again. Clear the override to resume following the latest version.
@@ -26,7 +26,7 @@ The backend is configured for the existing `vyracare-terraform-state-51025372600
 
 The pilot deploy role receives only the permissions needed for this backend: `s3:ListBucket` constrained to the exact state prefix, `s3:GetObject`/`s3:PutObject` on the state object, and `s3:GetObject`/`s3:PutObject`/`s3:DeleteObject` on its `.tflock` object. It cannot delete the state object or access other keys. The release-path workflow pins Terraform 1.17.3, which supports the configured S3 lockfile.
 
-CI deliberately runs `terraform init -backend=false`, so formatting, validation, and mocked tests do not contact S3 or AWS. The PR does not initialize the remote backend or write state. The initial approved bootstrap must provide access to this state object while creating the pilot roles; the GitHub OIDC role and its policy do not exist until that bootstrap completes.
+CI deliberately runs `terraform init -backend=false`, so formatting, validation, and mocked tests do not contact S3 or AWS. The PR does not initialize the remote backend or write state. The remote pilot bootstrap has already been applied. A future deploy workflow may assume the role only when its OIDC token has the configured repository and exact branch subject; it does not receive GitHub Environment protection on the current plan.
 
 ## Validation and rollback
 

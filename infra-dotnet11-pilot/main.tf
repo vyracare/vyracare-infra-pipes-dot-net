@@ -156,8 +156,8 @@ resource "aws_iam_role" "pilot_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
-          "token.actions.githubusercontent.com:ref" = "refs/heads/develop"
+          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:ref:refs/heads/${var.github_oidc_branch}",
+          "token.actions.githubusercontent.com:ref" = "refs/heads/${var.github_oidc_branch}"
         }
       }
     }]
@@ -175,6 +175,11 @@ resource "aws_iam_role" "pilot_deploy" {
     precondition {
       condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
       error_message = "github_repository must be an explicit owner/repository value."
+    }
+
+    precondition {
+      condition     = trimspace(var.github_oidc_branch) != ""
+      error_message = "github_oidc_branch must be a non-empty exact branch name."
     }
   }
 }

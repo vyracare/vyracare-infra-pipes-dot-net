@@ -31,6 +31,23 @@ variable "github_repository" {
   default     = "vyracare/vyracare-api-tenancy"
 }
 
+variable "github_oidc_branch" {
+  description = "Exact Git branch allowed to assume the isolated pilot deployment role; no GitHub Environment is required."
+  type        = string
+  default     = "develop"
+
+  validation {
+    condition = (
+      can(regex("^[A-Za-z0-9][A-Za-z0-9._/-]*$", var.github_oidc_branch)) &&
+      !strcontains(var.github_oidc_branch, "..") &&
+      !strcontains(var.github_oidc_branch, "//") &&
+      !endswith(var.github_oidc_branch, "/") &&
+      !endswith(var.github_oidc_branch, ".")
+    )
+    error_message = "github_oidc_branch must be one exact, valid-looking branch name without wildcards or ambiguous separators."
+  }
+}
+
 variable "artifact_bucket_name" {
   description = "Existing, versioned, private artifact bucket; the module does not create or manage it."
   type        = string

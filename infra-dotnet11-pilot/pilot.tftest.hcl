@@ -83,8 +83,8 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:environment:dotnet11-dev-pilot"
-    error_message = "The deploy role must require both the exact repository environment and develop branch."
+    condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:ref:refs/heads/develop"
+    error_message = "The deploy role must require the exact repository and branch, without relying on an unavailable private GitHub Environment."
   }
 
   assert {
