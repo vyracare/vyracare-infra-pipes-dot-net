@@ -26,25 +26,24 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "github_repository" {
-  description = "Exact owner/repository allowed to assume the pilot deployment role."
+  description = "Pilot repository. Must match the repository pinned by the IAM subject."
   type        = string
   default     = "vyracare/vyracare-api-tenancy"
+
+  validation {
+    condition     = var.github_repository == "vyracare/vyracare-api-tenancy"
+    error_message = "The repository must match the immutable Tenancy OIDC subject."
+  }
 }
 
 variable "github_oidc_branch" {
-  description = "Exact Git branch allowed to assume the isolated pilot deployment role; no GitHub Environment is required."
+  description = "Pilot branch allowed by the dotnet11-dev-pilot GitHub Environment."
   type        = string
   default     = "develop"
 
   validation {
-    condition = (
-      can(regex("^[A-Za-z0-9][A-Za-z0-9._/-]*$", var.github_oidc_branch)) &&
-      !strcontains(var.github_oidc_branch, "..") &&
-      !strcontains(var.github_oidc_branch, "//") &&
-      !endswith(var.github_oidc_branch, "/") &&
-      !endswith(var.github_oidc_branch, ".")
-    )
-    error_message = "github_oidc_branch must be one exact, valid-looking branch name without wildcards or ambiguous separators."
+    condition     = var.github_oidc_branch == "develop"
+    error_message = "The pilot GitHub Environment must allow only develop."
   }
 }
 

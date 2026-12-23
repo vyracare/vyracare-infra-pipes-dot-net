@@ -7,7 +7,7 @@ This directory is an opt-in Terraform root for one disposable Tenancy API pilot 
 - `enable_pilot` defaults to `false`; a normal plan is a no-op.
 - The function and alias names are fixed to `vyracare-dotnet11-pilot-dev` and `dotnet11-pilot`.
 - Runtime is `provided.al2023` with `bootstrap`, using one immutable S3 object version and a SHA-256 digest.
-- OIDC trust requires the exact repository, the `dotnet11-dev-pilot` GitHub Environment, and one exact branch selected by `github_oidc_branch` (default `develop`). The environment exists and allows only `develop`; required reviewers are not available for private-repository environments on the current plan.
+- IAM requires the immutable Tenancy repository subject for the dotnet11-dev-pilot environment and the STS audience. The GitHub environment branch rule limits access to develop. Verify that it allows only develop before applying Terraform. The preflight workflow also checks the branch.
 - The Lambda execution role can read only the three explicit SecureString parameter ARNs under `/vyracare/dotnet11-pilot-dev/` and can decrypt only explicit KMS key ARNs.
 - No secret values are Terraform inputs. The module injects parameter names only.
 - Rollback can only repoint or remove the candidate alias. It does not modify the function code, existing aliases, or API Gateway. Set `pilot_alias_function_version` to the selected numeric version during rollback so Terraform does not automatically promote the latest published version again. Clear the override to resume following the latest version.

@@ -51,6 +51,8 @@ locals {
     internal_api_key = trimprefix(var.internal_api_key_parameter_arn, "arn:aws:ssm:${var.region}:${local.account_id}:parameter/")
   }
 
+  github_oidc_subject = "repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"
+
   artifact_prefix     = "dotnet11/dev/vyracare-dotnet11-pilot-dev"
   artifact_bucket_arn = var.artifact_bucket_name == "" ? "" : "arn:aws:s3:::${var.artifact_bucket_name}"
   artifact_object_arn = var.artifact_bucket_name == "" ? "" : "${local.artifact_bucket_arn}/${local.artifact_prefix}/*"
@@ -156,8 +158,7 @@ resource "aws_iam_role" "pilot_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
-          "token.actions.githubusercontent.com:ref" = "refs/heads/${var.github_oidc_branch}"
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
         }
       }
     }]
@@ -386,8 +387,7 @@ resource "aws_iam_role" "pilot_preflight" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:dotnet11-dev-pilot",
-          "token.actions.githubusercontent.com:ref" = "refs/heads/develop"
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
         }
       }
     }]

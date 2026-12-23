@@ -52,9 +52,10 @@ class IsolatedDotnet11PilotTests(unittest.TestCase):
         self.assertIn("Resource = var.parameter_kms_key_arns", kms_policy.group(1))
         self.assertIn("/vyracare/dotnet11-pilot-dev/", MAIN)
 
-    def test_oidc_trust_is_environment_and_branch_scoped(self):
-        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:sub"\s*=\s*"repo:\$\{var\.github_repository\}:environment:dotnet11-dev-pilot"')
-        self.assertRegex(MAIN, r'token\.actions\.githubusercontent\.com:ref"\s*=\s*"refs/heads/\$\{var\.github_oidc_branch\}"')
+    def test_oidc_trust_uses_the_immutable_environment_subject(self):
+        self.assertIn('"repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"', MAIN)
+        self.assertEqual(MAIN.count('= local.github_oidc_subject'), 2)
+        self.assertNotIn("token.actions.githubusercontent.com:ref", MAIN)
         self.assertIn("AssumeRoleWithWebIdentity", MAIN)
 
     def test_preflight_role_is_read_only_and_scoped_to_pilot(self):

@@ -83,8 +83,16 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:ref"] == "refs/heads/develop" && jsondecode(aws_iam_role.pilot_deploy[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:vyracare/vyracare-api-tenancy:environment:dotnet11-dev-pilot"
-    error_message = "The deploy role must require the exact repository environment and develop branch."
+    condition = alltrue([
+      for policy in [aws_iam_role.pilot_deploy[0].assume_role_policy, aws_iam_role.pilot_preflight[0].assume_role_policy] :
+      jsondecode(policy).Statement[0].Condition == {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          "token.actions.githubusercontent.com:sub" = "repo:vyracare@232079025/vyracare-api-tenancy@1411848232:environment:dotnet11-dev-pilot"
+        }
+      }
+    ])
+    error_message = "Both roles must trust the exact immutable Tenancy environment subject and STS audience."
   }
 
   assert {
