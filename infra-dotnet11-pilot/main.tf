@@ -422,7 +422,7 @@ resource "aws_iam_role_policy" "pilot_preflight" {
         Sid      = "ReadOnlyPilotCandidateAlias",
         Effect   = "Allow",
         Action   = ["lambda:GetAlias"],
-        Resource = local.alias_arn
+        Resource = local.function_arn
       }
     ]
   })
