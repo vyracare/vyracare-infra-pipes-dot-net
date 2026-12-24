@@ -256,6 +256,12 @@ resource "aws_iam_role_policy" "pilot_deploy" {
         Resource = [local.log_group_arn, local.log_stream_arn]
       },
       {
+        Sid      = "ReadOnlyPilotAlarms"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:DescribeAlarms", "cloudwatch:ListTagsForResource"]
+        Resource = local.pilot_alarm_arns
+      },
+      {
         Sid      = "ReadLogGroupInventoryForTerraform",
         Effect   = "Allow",
         Action   = ["logs:DescribeLogGroups"],
@@ -319,7 +325,7 @@ resource "aws_lambda_function" "pilot" {
   source_code_hash  = var.artifact_sha256_base64
   architectures     = ["x86_64"]
   memory_size       = 1024
-  timeout           = 30
+  timeout           = local.pilot_timeout_seconds
   publish           = true
 
   environment {

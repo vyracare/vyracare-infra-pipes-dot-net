@@ -31,6 +31,14 @@ The pilot deploy role receives only the permissions needed for this backend: `s3
 
 CI deliberately runs `terraform init -backend=false`, so formatting, validation, and mocked tests do not contact S3 or AWS. The PR does not initialize the remote backend or write state. The remote pilot bootstrap has already been applied. A deploy workflow may assume the role only when its OIDC token has the configured repository, `dotnet11-dev-pilot` environment, and exact `develop` branch subject. The environment currently enforces its branch allowlist; GitHub required-reviewer protection for private repositories is unavailable on the current plan.
 
+## Monitoring the Dev pilot
+
+The enabled pilot creates three CloudWatch metric alarms for the isolated Lambda. Errors and throttles trigger at one occurrence in a minute. The duration alarm evaluates the maximum over two consecutive one-minute periods at 80% of the configured timeout. Idle periods are treated as non-breaching.
+
+Alarm states are visible in CloudWatch. The alarm definitions have actions disabled, so an alarm cannot move an alias or send an external notification. The infrastructure operator manages the alarms. The pilot deployment role can only read their three exact ARNs for Terraform refresh.
+
+Lambda `Errors` counts invocation failures. Continue to verify HTTP responses in the smoke. An application response with HTTP 5xx can be returned by a successful Lambda invocation. The alarms do not replace this check or the rollback procedure below.
+
 ## Validation and rollback
 
 Run:

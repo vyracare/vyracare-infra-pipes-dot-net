@@ -33,8 +33,8 @@ run "disabled_is_noop_by_default" {
   }
 
   assert {
-    condition     = length(aws_iam_role_policy.pilot_state_backend) == 0
-    error_message = "The disabled pilot must not attach any state backend permissions."
+    condition     = length(aws_iam_role_policy.pilot_state_backend) == 0 && length(aws_cloudwatch_metric_alarm.pilot) == 0
+    error_message = "The disabled pilot must not attach state backend permissions or create alarms."
   }
 }
 
@@ -61,6 +61,39 @@ run "enabled_plan_is_separate_and_uses_only_dedicated_inputs" {
   assert {
     condition     = aws_lambda_function.pilot[0].function_name == "vyracare-dotnet11-pilot-dev" && aws_lambda_function.pilot[0].runtime == "provided.al2023" && aws_lambda_function.pilot[0].handler == "bootstrap"
     error_message = "The only function must be the fixed, isolated .NET 11 custom runtime pilot."
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_cloudwatch_metric_alarm.pilot)) == toset(["errors", "throttles", "duration"]) &&
+      alltrue([
+        for alarm in values(aws_cloudwatch_metric_alarm.pilot) :
+        alarm.namespace == "AWS/Lambda" &&
+        alarm.dimensions == tomap({ FunctionName = "vyracare-dotnet11-pilot-dev" }) &&
+        alarm.treat_missing_data == "notBreaching" &&
+        !alarm.actions_enabled
+      ]) &&
+      aws_cloudwatch_metric_alarm.pilot["errors"].metric_name == "Errors" &&
+      aws_cloudwatch_metric_alarm.pilot["throttles"].metric_name == "Throttles" &&
+      aws_cloudwatch_metric_alarm.pilot["duration"].metric_name == "Duration" &&
+      aws_cloudwatch_metric_alarm.pilot["duration"].threshold == aws_lambda_function.pilot[0].timeout * 800 &&
+      aws_cloudwatch_metric_alarm.pilot["duration"].evaluation_periods == 2
+    )
+    error_message = "Only the isolated function must be monitored, with no automated actions and a duration threshold tied to its timeout."
+  }
+
+  assert {
+    condition = length([
+      for statement in jsondecode(aws_iam_role_policy.pilot_deploy[0].policy).Statement : statement
+      if statement.Sid == "ReadOnlyPilotAlarms" &&
+      toset(statement.Action) == toset(["cloudwatch:DescribeAlarms", "cloudwatch:ListTagsForResource"]) &&
+      toset(statement.Resource) == toset([
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:vyracare-dotnet11-pilot-dev-errors",
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:vyracare-dotnet11-pilot-dev-throttles",
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:vyracare-dotnet11-pilot-dev-duration"
+      ])
+    ]) == 1
+    error_message = "The deployment role must have read-only access to the three explicit pilot alarm ARNs."
   }
 
   assert {
