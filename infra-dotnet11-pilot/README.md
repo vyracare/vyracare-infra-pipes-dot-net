@@ -19,6 +19,8 @@ The module creates a second role for a non-mutating OIDC preflight. It is truste
 
 Provide the target region; account-local GitHub OIDC provider ARN; an existing private, versioned artifact bucket and its region; S3 key exactly matching `dotnet11/dev/vyracare-dotnet11-pilot-dev/<sha256-hex>.zip`, immutable object version ID, and lowercase hex plus Base64 SHA-256 values from the same artifact; three dedicated SSM SecureString parameter ARNs and the explicit KMS key ARN(s) that encrypt them. Do not pass secret values as variables or ordinary Lambda environment values.
 
+For authenticated checks, set pilot_jwt_validation to the issuer and audience configured by the active Dev Auth API. These are public claims. The signing key remains in the dedicated SecureString. Keep the stable alias pinned while publishing a candidate with these settings and invoke the new version directly.
+
 The artifact bucket is intentionally external and is never created or changed here. Before a future pilot, verify that versioning, encryption, public access block, retention, and the caller's `PutObject`/Lambda `GetObjectVersion` permissions are already configured. Verify each SSM parameter uses one supplied KMS key and that its key policy permits the pilot execution role.
 
 Terraform checks digest formats and that the S3 key contains the supplied hex digest, but does not recompute the digest from the S3 object. The artifact staging workflow must supply both digests from the same verified ZIP before a plan. No Lambda runtime smoke is included here.

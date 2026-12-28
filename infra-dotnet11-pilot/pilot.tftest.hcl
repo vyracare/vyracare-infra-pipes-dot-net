@@ -126,6 +126,10 @@ run "enabled_pins_requested_alias_version" {
   command = plan
 
   variables {
+    pilot_jwt_validation = {
+      issuer   = "https://issuer.example.invalid/dev"
+      audience = "vyracare-pilot-test"
+    }
     enable_pilot                   = true
     pilot_alias_function_version   = "1"
     github_oidc_provider_arn       = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
@@ -141,6 +145,15 @@ run "enabled_pins_requested_alias_version" {
     internal_api_key_parameter_arn = "arn:aws:ssm:us-east-1:123456789012:parameter/vyracare/dotnet11-pilot-dev/internal-api-key"
     parameter_kms_key_arns         = ["arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"]
     parameter_environment_keys     = { mongo = "MONGO_PARAMETER_NAME", jwt = "JWT_PARAMETER_NAME", internal_api_key = "TENANCY_INTERNAL_API_KEY_PARAMETER_NAME" }
+  }
+
+  assert {
+    condition = (
+      aws_lambda_function.pilot[0].environment[0].variables["Jwt__Issuer"] == "https://issuer.example.invalid/dev" &&
+      aws_lambda_function.pilot[0].environment[0].variables["Jwt__Audience"] == "vyracare-pilot-test" &&
+      aws_lambda_function.pilot[0].environment[0].variables["JWT_PARAMETER_NAME"] == "vyracare/dotnet11-pilot-dev/jwt"
+    )
+    error_message = "The isolated candidate must receive the public Dev issuer and audience while the signing key remains in SSM."
   }
 
   assert {

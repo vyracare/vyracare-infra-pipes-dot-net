@@ -323,12 +323,15 @@ resource "aws_lambda_function" "pilot" {
   publish           = true
 
   environment {
-    variables = {
+    variables = merge({
       (var.parameter_environment_keys.mongo)            = local.parameter_names.mongo
       (var.parameter_environment_keys.jwt)              = local.parameter_names.jwt
       (var.parameter_environment_keys.internal_api_key) = local.parameter_names.internal_api_key
       DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU           = "67"
-    }
+      }, var.pilot_jwt_validation == null ? {} : {
+      Jwt__Issuer   = var.pilot_jwt_validation.issuer
+      Jwt__Audience = var.pilot_jwt_validation.audience
+    })
   }
 
   depends_on = [

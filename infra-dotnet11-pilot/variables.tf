@@ -94,6 +94,22 @@ variable "jwt_parameter_arn" {
   default     = ""
 }
 
+variable "pilot_jwt_validation" {
+  description = "Optional public issuer and audience from the active Dev Auth API for authenticated pilot validation."
+  type = object({
+    issuer   = string
+    audience = string
+  })
+  default = null
+
+  validation {
+    condition = var.pilot_jwt_validation == null ? true : alltrue([
+      for value in [var.pilot_jwt_validation.issuer, var.pilot_jwt_validation.audience] :
+      can(regex("^\\S+$", value))
+    ])
+    error_message = "Supply both a nonempty JWT issuer and audience without whitespace."
+  }
+}
 variable "internal_api_key_parameter_arn" {
   description = "Dedicated pilot internal API key SecureString parameter ARN, never its value."
   type        = string
